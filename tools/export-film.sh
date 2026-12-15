@@ -17,9 +17,13 @@ name='How far is Voyager 1?'
 description='From Cape Canaveral to the observable universe. Voyager 1 distance estimated for 2026-12-15 UTC using JPL Horizons.'
 credits='Spacecraft, sky and imagery from NASA, JPL-Caltech, NASA SVS, LRO/ASU, GALEX and R. Hurt (SSC/Caltech). Planet textures adapted from Solar System Scope (https://www.solarsystemscope.com/textures/) under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Original score and visualization for Voyager.'
 base=(-hide_banner -y -loglevel warning -stats)
-color=(-vf 'scale=iw:ih:in_range=pc:out_range=tv:out_color_matrix=bt709:flags=accurate_rnd+full_chroma_int,format=yuv420p,setsar=1'
+color=(-vf 'scale=iw:ih:in_range=pc:out_range=tv:out_color_matrix=bt709:flags=accurate_rnd+full_chroma_int,format=yuv420p,setsar=1,setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709'
        -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv)
-tag=(-metadata "title=$name" -metadata "description=$description" -metadata "comment=$credits" -movflags +faststart)
+# Explicitly tag the H.264 sequence header as well as the MP4 container. Some
+# FFmpeg versions inherit unspecified primaries from the RGB source images.
+tag=(-metadata "title=$name" -metadata "description=$description" -metadata "comment=$credits"
+     -bsf:v 'h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0'
+     -movflags +faststart+write_colr)
 v=(-c:v libx264 -preset slow -tune film -profile:v high -refs 4 -threads 4 -x264-params 'aq-mode=3:aq-strength=0.93')
 a=(-c:a aac -ar 48000 -ac 2)
 
