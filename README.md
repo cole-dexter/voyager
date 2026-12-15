@@ -1,6 +1,6 @@
 # Voyager — A Journey of Scale
 
-[Explore Voyager on GitHub Pages](https://cole-dexter.github.io/voyager-scale/)
+[Explore Voyager on GitHub Pages](https://cole-dexter.github.io/voyager/)
 
 How far can a radio message travel in a day? Start over Cape Canaveral, find Voyager 1, and pull back until the whole journey fits inside a single pixel.
 
