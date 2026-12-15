@@ -7,10 +7,13 @@
   "scripts": {
     "start": "python3 -m http.server --directory dist 3000",
     "test": "node --test tests/*.test.mjs",
-    "render": "node tools/render.mjs",
+    "render": "node tools/render.mjs --png --fps 60 --resume",
+    "score": "python3 tools/score.py && bash tools/export-audio.sh",
+    "film": "npm run score && npm run render && bash tools/export-film.sh && python3 tools/check-film.py && python3 tools/posting-kit.py",
     "check:browser": "node tools/check-site.mjs"
   },
   "devDependencies": {
+    "axe-core": "4.14.1",
     "playwright": "1.62.1"
   }
 }

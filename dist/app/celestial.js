@@ -1,8 +1,10 @@
 // Sphere intersections, lighting and texture lookups are in the camera's
 // local frame. This avoids precision loss at distances larger than 10^23 km.
-import {funcs} from './gpu.js'
+import { funcs } from './gpu.js'
 
-export const skyShader = funcs + `
+export const skyShader =
+  funcs +
+  `
 in vec2 v;
 out vec4 color;
 uniform sampler2D sky;
@@ -64,7 +66,9 @@ void main(){
   color = vec4(tint * (sharp+diffuse+rays),0.);
 }`
 
-export const glowShader = funcs + `
+export const glowShader =
+  funcs +
+  `
 in vec2 v;
 uniform vec3 light;
 uniform float spikes, alpha;
@@ -77,7 +81,9 @@ void main(){
   color = vec4(light*a*alpha,0.);
 }`
 
-export const planetShader = funcs + `
+export const planetShader =
+  funcs +
+  `
 in vec2 v;
 uniform sampler2D surfaceMap, clouds, cities;
 uniform float spin, tilt, roll, alpha, extend, radius, time, earth;
@@ -163,7 +169,9 @@ void main(){
 
 // Turbulent stellar atmosphere. The photosphere and its granulation rotate
 // together, while the thin corona evolves at a different angular speed.
-export const stellarShader = funcs + `
+export const stellarShader =
+  funcs +
+  `
 in vec2 v;
 uniform sampler2D surfaceMap, noiseMap;
 uniform float spin, tilt, alpha, radius, time, red;
@@ -212,7 +220,9 @@ void main(){
 }`
 
 // Motion-blurred paths of nearby points. Trails have zero length at rest.
-export const flightVertex = funcs + `
+export const flightVertex =
+  funcs +
+  `
 uniform vec2 frame, focus;
 uniform float travel, velocity, pixel;
 out vec2 v;
@@ -244,7 +254,9 @@ void main(){
   color=vec4(flux*tint,0.);
 }`
 
-export const gasShader = funcs + `
+export const gasShader =
+  funcs +
+  `
 in vec2 v;
 uniform sampler2D surfaceMap, rings;
 uniform float ringed, span, roll, tilt, spin, alpha, radius;

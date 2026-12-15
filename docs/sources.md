@@ -30,6 +30,8 @@ A Julian year is 365.25 days of 86,400 seconds. Light travels 299,792.458 km eac
 
 The [independent one-minute sample](https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND=%27-31%27&CENTER=%27500%40399%27&START_TIME=%272026-12-15%2000%3A00%27&STOP_TIME=%272026-12-15%2000%3A01%27&STEP_SIZE=%271%20m%27&QUANTITIES=%2720%2C21%27) for the film epoch, 2026-12-15 00:00 UTC, gave 173.440130248864 AU and 1,442.45757839 light-minutes at production time. A future Horizons update may refine a prediction. The [tests](../tests/scales.test.mjs) check the bundled interpolation against these figures.
 
+A second query at a one-day cadence covering the same period returned 5,845 samples. Of these, 4,383 fell between the bundled data points. The largest difference was 80.16 km, or about 0.27 milliseconds in one-way light time. The median range difference was 11.48 km. These figures measure interpolation accuracy relative to the supplied ephemeris. Future changes to the trajectory are a separate source of uncertainty.
+
 | Film comparison | Calculation before rounding |
 | --- | --- |
 | The trip by radio | 25.946 billion km ÷ 299,792.458 km/s ≈ 24 h 2 min |

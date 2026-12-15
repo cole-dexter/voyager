@@ -1,4 +1,4 @@
-import {buffer, loadImage, matMul, program, rotation, texture} from './gpu.js'
+import { buffer, loadImage, matMul, program, rotation, texture } from './gpu.js'
 
 const common = `
 layout(location=0) in vec3 position;
@@ -8,11 +8,15 @@ uniform mat3 model, sun;
 vec3 point() { return model * (position - vec3(0., .03, 0.)); }
 vec3 shadowPoint(vec3 p) { return (sun*p) * vec3(.19,.19,-.058); }
 `
-const depthVS = common + `
+const depthVS =
+  common +
+  `
 void main(){gl_Position = vec4(shadowPoint(point()),1.);}
 `
 const depthFS = 'void main() {}'
-const vs = common + `
+const vs =
+  common +
+  `
 uniform vec2 frame, center;
 uniform float size;
 out vec3 surfaceNormal;
@@ -93,65 +97,89 @@ export async function makeProbe(gl) {
   const response = await fetch(new URL('../assets/models/voyager.glb', import.meta.url))
   const data = await response.arrayBuffer()
   const length = new DataView(data).getUint32(12, true)
-  const glb = JSON.parse(new TextDecoder().decode(new Uint8Array(data,20,length)))
-  const bytes = id => {
+  const glb = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 20, length)))
+  const bytes = (id) => {
     const v = glb.bufferViews[id]
-    return new Uint8Array(data, 28+length+(v.byteOffset || 0), v.byteLength)
+    return new Uint8Array(data, 28 + length + (v.byteOffset || 0), v.byteLength)
   }
-  const maps = await Promise.all(glb.images.slice(0,3).map(async image => {
-    const url = URL.createObjectURL(new Blob([bytes(image.bufferView)], {type:image.mimeType}))
-    try {return texture(gl,await loadImage(url))} finally {URL.revokeObjectURL(url)}
-  }))
-  const parts = glb.meshes.slice(0,3).flatMap(m=>m.primitives).map(p=>{
-    const vao = gl.createVertexArray()
-    gl.bindVertexArray(vao)
-    ;['POSITION','NORMAL','TEXCOORD_0'].forEach((name,idx)=>{
-      const accessor = glb.accessors[p.attributes[name]]
-      buffer(gl, bytes(accessor.bufferView))
-      gl.enableVertexAttribArray(idx)
-      gl.vertexAttribPointer(idx,idx===2?2:3,accessor.componentType,false,0,0)
+  const maps = await Promise.all(
+    glb.images.slice(0, 3).map(async (image) => {
+      const url = URL.createObjectURL(new Blob([bytes(image.bufferView)], { type: image.mimeType }))
+      try {
+        return texture(gl, await loadImage(url))
+      } finally {
+        URL.revokeObjectURL(url)
+      }
     })
-    const indices = glb.accessors[p.indices]
-    buffer(gl, bytes(indices.bufferView), gl.ELEMENT_ARRAY_BUFFER)
-    gl.bindVertexArray(null)
-    const material = p.material
-    const map = glb.materials[material].pbrMetallicRoughness.baseColorTexture?.index ?? 0
-    return {vao, count:indices.count, indexType:indices.componentType, material, map}
-  })
+  )
+  const parts = glb.meshes
+    .slice(0, 3)
+    .flatMap((m) => m.primitives)
+    .map((p) => {
+      const vao = gl.createVertexArray()
+      gl.bindVertexArray(vao)
+      ;['POSITION', 'NORMAL', 'TEXCOORD_0'].forEach((name, idx) => {
+        const accessor = glb.accessors[p.attributes[name]]
+        buffer(gl, bytes(accessor.bufferView))
+        gl.enableVertexAttribArray(idx)
+        gl.vertexAttribPointer(idx, idx === 2 ? 2 : 3, accessor.componentType, false, 0, 0)
+      })
+      const indices = glb.accessors[p.indices]
+      buffer(gl, bytes(indices.bufferView), gl.ELEMENT_ARRAY_BUFFER)
+      gl.bindVertexArray(null)
+      const material = p.material
+      const map = glb.materials[material].pbrMetallicRoughness.baseColorTexture?.index ?? 0
+      return { vao, count: indices.count, indexType: indices.componentType, material, map }
+    })
   const size = 1536
   const shadow = gl.createTexture()
-  gl.bindTexture(gl.TEXTURE_2D,shadow)
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,size,size,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null)
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
-  const fbo=gl.createFramebuffer()
-  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo)
-  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shadow,0)
+  gl.bindTexture(gl.TEXTURE_2D, shadow)
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.DEPTH_COMPONENT24,
+    size,
+    size,
+    0,
+    gl.DEPTH_COMPONENT,
+    gl.UNSIGNED_INT,
+    null
+  )
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+  const fbo = gl.createFramebuffer()
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadow, 0)
   gl.drawBuffers([gl.NONE])
   gl.readBuffer(gl.NONE)
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null)
-  const drawMesh=program(gl,vs,fs)
-  const drawDepth=program(gl,depthVS,depthFS)
-  const sun = rotation(.54,1.15,.3)
-  return ({frame,x,y,unit,opacity,roll=.85,pitch=.89,yaw=2.65,orbit=[0,0]})=>{
-    const model=matMul(rotation(orbit[1],orbit[0],roll),matMul(rotation(pitch,0,0),rotation(0,yaw,0)))
-    const draw = p => {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  const drawMesh = program(gl, vs, fs)
+  const drawDepth = program(gl, depthVS, depthFS)
+  const sun = rotation(0.54, 1.15, 0.3)
+  return ({ frame, x, y, unit, opacity, roll = 0.85, pitch = 0.89, yaw = 2.65, orbit = [0, 0] }) => {
+    const model = matMul(
+      rotation(orbit[1], orbit[0], roll),
+      matMul(rotation(pitch, 0, 0), rotation(0, yaw, 0))
+    )
+    const draw = (p) => {
       gl.bindVertexArray(p.vao)
-      gl.drawElements(gl.TRIANGLES,p.count,p.indexType,0)
+      gl.drawElements(gl.TRIANGLES, p.count, p.indexType, 0)
     }
     gl.enable(gl.DEPTH_TEST)
     gl.depthFunc(gl.LEQUAL)
-    gl.bindFramebuffer(gl.FRAMEBUFFER,fbo)
-    gl.viewport(0,0,size,size)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+    gl.viewport(0, 0, size, size)
     gl.clear(gl.DEPTH_BUFFER_BIT)
-    drawDepth({model,sun})
+    drawDepth({ model, sun })
     parts.forEach(draw)
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.clear(gl.DEPTH_BUFFER_BIT)
-    gl.viewport(0,0,frame[0],frame[1])
+    gl.viewport(0, 0, frame[0], frame[1])
     for (const part of parts) {
-      drawMesh({model,sun,size:unit,frame,center:[x,y],material:part.material,opacity},
-        {diffuse:maps[part.map],depthMap:shadow})
+      drawMesh(
+        { model, sun, size: unit, frame, center: [x, y], material: part.material, opacity },
+        { diffuse: maps[part.map], depthMap: shadow }
+      )
       draw(part)
     }
     gl.bindVertexArray(null)

@@ -1,8 +1,10 @@
-import {attributes, funcs, program, rng} from './gpu.js'
+import { attributes, funcs, program, rng } from './gpu.js'
 
 // Galaxies at different depths slide into place with perspective as the
 // camera leaves the Local Group. The distribution is illustrative.
-const vs=funcs+`
+const vs =
+  funcs +
+  `
 layout(location=0) in vec3 pos;
 layout(location=1) in vec4 pose;
 uniform float flight, alpha, scale;
@@ -25,7 +27,9 @@ void main(){
   tint=pose.w;
   bulge=smoothstep(.53,.99,fract(pose.w*8.751));
 }`
-const fs=funcs+`
+const fs =
+  funcs +
+  `
 in vec2 v;
 in float tint,opacity,bulge,aspect;
 uniform sampler2D galaxy;
@@ -44,24 +48,24 @@ void main(){
 }`
 
 export function makeCluster(gl) {
-  const rnd=rng(19900214)
-  const field=[]
-  for(let i=0;i<10600;i++){
-    const a=rnd()*Math.PI*2
-    const d=.037+Math.sqrt(rnd())*2.38
-    field.push(Math.sin(a)*d,Math.cos(a)*d,rnd()*1.85-.82,rnd(),rnd(),rnd(),rnd())
+  const rnd = rng(19900214)
+  const field = []
+  for (let i = 0; i < 10600; i++) {
+    const a = rnd() * Math.PI * 2
+    const d = 0.037 + Math.sqrt(rnd()) * 2.38
+    field.push(Math.sin(a) * d, Math.cos(a) * d, rnd() * 1.85 - 0.82, rnd(), rnd(), rnd(), rnd())
   }
-  const vao=attributes(gl,new Float32Array(field),[3,4])
+  const vao = attributes(gl, new Float32Array(field), [3, 4])
   gl.bindVertexArray(vao)
-  gl.vertexAttribDivisor(0,1)
-  gl.vertexAttribDivisor(1,1)
+  gl.vertexAttribDivisor(0, 1)
+  gl.vertexAttribDivisor(1, 1)
   gl.bindVertexArray(null)
-  const paint=program(gl,vs,fs)
-  return (scene,center,scale,flight,alpha)=>{
-    if(!scene.images.spiral || alpha<.001) return
+  const paint = program(gl, vs, fs)
+  return (scene, center, scale, flight, alpha) => {
+    if (!scene.images.spiral || alpha < 0.001) return
     gl.bindVertexArray(vao)
-    paint({frame:scene.frame,center,scale,flight,alpha},{galaxy:scene.images.spiral})
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,field.length/7)
+    paint({ frame: scene.frame, center, scale, flight, alpha }, { galaxy: scene.images.spiral })
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, field.length / 7)
     gl.bindVertexArray(null)
   }
 }

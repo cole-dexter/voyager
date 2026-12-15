@@ -17,7 +17,7 @@ export function program(gl, vertex, fragment) {
   if (!gl.getProgramParameter(handle, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(handle))
   const loc = {}
   for (let i = 0; i < gl.getProgramParameter(handle, gl.ACTIVE_UNIFORMS); i++) {
-    const {name} = gl.getActiveUniform(handle, i)
+    const { name } = gl.getActiveUniform(handle, i)
     loc[name] = gl.getUniformLocation(handle, name)
   }
   return (values, textures = {}) => {
@@ -26,12 +26,23 @@ export function program(gl, vertex, fragment) {
       if (!loc[key]) continue
       const x = values[key]
       switch (x.length) {
-        case 2: gl.uniform2fv(loc[key], x); break
-        case 3: gl.uniform3fv(loc[key], x); break
-        case 4: gl.uniform4fv(loc[key], x); break
-        case 9: gl.uniformMatrix3fv(loc[key], false, x); break
-        case 16: gl.uniformMatrix4fv(loc[key], false, x); break
-        default: gl.uniform1f(loc[key], x)
+        case 2:
+          gl.uniform2fv(loc[key], x)
+          break
+        case 3:
+          gl.uniform3fv(loc[key], x)
+          break
+        case 4:
+          gl.uniform4fv(loc[key], x)
+          break
+        case 9:
+          gl.uniformMatrix3fv(loc[key], false, x)
+          break
+        case 16:
+          gl.uniformMatrix4fv(loc[key], false, x)
+          break
+        default:
+          gl.uniform1f(loc[key], x)
       }
     }
     let slot = 0
@@ -49,7 +60,17 @@ export function texture(gl, image, repeat = false) {
   gl.bindTexture(gl.TEXTURE_2D, tex)
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
   if (image.data && image.width) {
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, image.width, image.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, image.data)
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      image.width,
+      image.height,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      image.data
+    )
   } else {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
   }
@@ -79,7 +100,7 @@ export function attributes(gl, data, sizes) {
   gl.bindVertexArray(vao)
   buffer(gl, data)
   let offset = 0
-  const stride = sizes.reduce((a, b) => a+b) * 4
+  const stride = sizes.reduce((a, b) => a + b) * 4
   sizes.forEach((size, i) => {
     gl.enableVertexAttribArray(i)
     gl.vertexAttribPointer(i, size, gl.FLOAT, false, stride, offset)
@@ -99,14 +120,21 @@ export function rng(seed = 19770905) {
 export function matMul(a, b) {
   const r = []
   for (let col = 0; col < 9; col += 3) {
-    for (let i = 0; i < 3; i++) r.push(a[i]*b[col] + a[i+3]*b[col+1] + a[i+6]*b[col+2])
+    for (let i = 0; i < 3; i++) r.push(a[i] * b[col] + a[i + 3] * b[col + 1] + a[i + 6] * b[col + 2])
   }
   return r
 }
 export function rotation(x, y, z) {
-  const a = Math.cos(x), b = Math.sin(x), c = Math.cos(y), d = Math.sin(y)
-  const e = Math.cos(z), f = Math.sin(z)
-  return matMul([e,f,0,-f,e,0,0,0,1], matMul([c,0,-d,0,1,0,d,0,c], [1,0,0,0,a,b,0,-b,a]))
+  const a = Math.cos(x),
+    b = Math.sin(x),
+    c = Math.cos(y),
+    d = Math.sin(y)
+  const e = Math.cos(z),
+    f = Math.sin(z)
+  return matMul(
+    [e, f, 0, -f, e, 0, 0, 0, 1],
+    matMul([c, 0, -d, 0, 1, 0, d, 0, c], [1, 0, 0, 0, a, b, 0, -b, a])
+  )
 }
 export const quad = `
 uniform vec2 frame;

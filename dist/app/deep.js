@@ -1,7 +1,9 @@
-import {attributes, buffer, program, quad, rotation, rng, funcs, matMul} from './gpu.js'
-import {clamp} from './scales.js'
+import { attributes, buffer, program, quad, rotation, rng, funcs, matMul } from './gpu.js'
+import { clamp } from './scales.js'
 
-const disk = funcs + `
+const disk =
+  funcs +
+  `
 in vec2 v;
 uniform sampler2D plate, noiseMap;
 uniform float alpha, m31, r;
@@ -42,7 +44,8 @@ void main(){
   color=vec4(gas*alpha,0.);
 }`
 
-const dustVS = `
+const dustVS =
+  `
 layout(location=0) in vec3 point;
 layout(location=1) in vec3 choices;
 uniform vec2 frame,center;
@@ -51,7 +54,9 @@ uniform sampler2D plate;
 uniform float m31,alpha,r,pixel;
 out vec3 tint;
 out float strength;
-`+funcs+`
+` +
+  funcs +
+  `
 void main(){
   vec3 p=point;
   vec2 m=rot(.443)*vec2(point.x,point.y*.257);
@@ -113,7 +118,9 @@ void main() {
   float spark = exp(-21.*d)*bright;
   color=vec4(.046*l, .014*l*closest+.34*spark, .028*exp(-2.3*d),0.)*power;
 }`
-const composite = funcs+`
+const composite =
+  funcs +
+  `
 in vec2 v;
 uniform sampler2D density;
 uniform float sphere, alpha, r;
@@ -156,94 +163,99 @@ void main() {
 export class Deep {
   constructor(scene) {
     const gl = scene.gl
-    this.scene=scene
-    this.gas=program(gl,quad,disk)
-    this.dust=program(gl,dustVS,dustFS)
-    this.web=program(gl,webVS,webFS)
-    this.finish=program(gl,quad,composite)
+    this.scene = scene
+    this.gas = program(gl, quad, disk)
+    this.dust = program(gl, dustVS, dustFS)
+    this.web = program(gl, webVS, webFS)
+    this.finish = program(gl, quad, composite)
     const random = rng(1977)
-    const points = new Float32Array(135_000*6)
-    for (let i=0; i<points.length; i+=6) {
-      const a = random()*Math.PI*2
-      const d = random()**.6
-      points[i] = Math.cos(a)*d
-      points[i+1] = Math.sin(a)*d
-      points[i+2] = (random()+random()+random()-1.5)
-      points[i+3] = random()
-      points[i+4] = random()
-      points[i+5] = random()
+    const points = new Float32Array(135_000 * 6)
+    for (let i = 0; i < points.length; i += 6) {
+      const a = random() * Math.PI * 2
+      const d = random() ** 0.6
+      points[i] = Math.cos(a) * d
+      points[i + 1] = Math.sin(a) * d
+      points[i + 2] = random() + random() + random() - 1.5
+      points[i + 3] = random()
+      points[i + 4] = random()
+      points[i + 5] = random()
     }
-    this.galaxyVAO = attributes(gl,points,[3,3])
-    this.galaxyCount = points.length/6
-    this.fbo=gl.createFramebuffer()
-    this.tex=gl.createTexture()
-    this.size=0
+    this.galaxyVAO = attributes(gl, points, [3, 3])
+    this.galaxyCount = points.length / 6
+    this.fbo = gl.createFramebuffer()
+    this.tex = gl.createTexture()
+    this.size = 0
   }
   async load() {
-    const gl=this.scene.gl
-    const response=await fetch(new URL('../assets/models/cosmos.bin',import.meta.url))
-    const coords=new Uint16Array(await response.arrayBuffer())
-    this.count=coords.length/3
-    this.webVAO=gl.createVertexArray()
+    const gl = this.scene.gl
+    const response = await fetch(new URL('../assets/models/cosmos.bin', import.meta.url))
+    const coords = new Uint16Array(await response.arrayBuffer())
+    this.count = coords.length / 3
+    this.webVAO = gl.createVertexArray()
     gl.bindVertexArray(this.webVAO)
-    buffer(gl,coords)
+    buffer(gl, coords)
     gl.enableVertexAttribArray(0)
-    gl.vertexAttribPointer(0,3,gl.UNSIGNED_SHORT,true,0,0)
+    gl.vertexAttribPointer(0, 3, gl.UNSIGNED_SHORT, true, 0, 0)
     gl.bindVertexArray(null)
   }
   resize(size) {
-    if(this.size===size) return
-    const {gl}=this.scene
-    gl.bindTexture(gl.TEXTURE_2D,this.tex)
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
-    gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo)
-    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.tex,0)
-    this.size=size
+    if (this.size === size) return
+    const { gl } = this.scene
+    gl.bindTexture(gl.TEXTURE_2D, this.tex)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.tex, 0)
+    this.size = size
   }
-  draw(k,{x,y,r,alpha,orbit,spin=0,roll,tilt}) {
-    const {gl,images,frame,pixel,time}=this.scene
-    if(k===5 || k===6) {
-      const m31=+(k===6)
-      const plate=m31?images.andromeda:images.spiral
-      if(!plate) return
-      const pitch=clamp((tilt??(m31?1.251:.93))+orbit[1],-1.48,1.48)
-      const model=matMul(rotation(pitch,0,roll??(m31?.445:-.285)),
-        rotation(0,0,orbit[0]+spin+time*(m31?-.0015:.0036)))
-      this.scene.glow(x,y,r*1.52,[.21,.35,.97],alpha*.31)
-      this.gas({frame,rect:[x,y,1.5*r,1.5*r],model,r,alpha,m31},{plate,noiseMap:images.noise})
-      gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
+  draw(k, { x, y, r, alpha, orbit, spin = 0, roll, tilt }) {
+    const { gl, images, frame, pixel, time } = this.scene
+    if (k === 5 || k === 6) {
+      const m31 = +(k === 6)
+      const plate = m31 ? images.andromeda : images.spiral
+      if (!plate) return
+      const pitch = clamp((tilt ?? (m31 ? 1.251 : 0.93)) + orbit[1], -1.48, 1.48)
+      const model = matMul(
+        rotation(pitch, 0, roll ?? (m31 ? 0.445 : -0.285)),
+        rotation(0, 0, orbit[0] + spin + time * (m31 ? -0.0015 : 0.0036))
+      )
+      this.scene.glow(x, y, r * 1.52, [0.21, 0.35, 0.97], alpha * 0.31)
+      this.gas(
+        { frame, rect: [x, y, 1.5 * r, 1.5 * r], model, r, alpha, m31 },
+        { plate, noiseMap: images.noise }
+      )
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
       gl.bindVertexArray(this.galaxyVAO)
-      this.dust({frame,center:[x,y],r,pixel,model,m31,alpha},{plate})
-      gl.drawArrays(gl.POINTS,0,this.galaxyCount)
+      this.dust({ frame, center: [x, y], r, pixel, model, m31, alpha }, { plate })
+      gl.drawArrays(gl.POINTS, 0, this.galaxyCount)
       gl.bindVertexArray(null)
-      this.scene.glow(x,y,.74*r,[1.,.78,.48],alpha*.20,.06)
+      this.scene.glow(x, y, 0.74 * r, [1, 0.78, 0.48], alpha * 0.2, 0.06)
       return
     }
-    if(!this.webVAO) return
-    const sphere = +(k===8)
-    const model = rotation(orbit[1]+.1,orbit[0]+spin+time*.007,roll??-.32)
+    if (!this.webVAO) return
+    const sphere = +(k === 8)
+    const model = rotation(orbit[1] + 0.1, orbit[0] + spin + time * 0.007, roll ?? -0.32)
     const size = this.scene.capture ? 1392 : 992
     this.resize(size)
-    gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo)
-    gl.viewport(0,0,size,size)
-    gl.clearColor(0,0,0,0)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo)
+    gl.viewport(0, 0, size, size)
+    gl.clearColor(0, 0, 0, 0)
     gl.clear(gl.COLOR_BUFFER_BIT)
-    gl.blendFunc(gl.ONE,gl.ONE)
+    gl.blendFunc(gl.ONE, gl.ONE)
     gl.bindVertexArray(this.webVAO)
-    this.web({model,sphere,size,zoom:sphere?1:1.19})
-    gl.drawArrays(gl.POINTS,0,this.count)
+    this.web({ model, sphere, size, zoom: sphere ? 1 : 1.19 })
+    gl.drawArrays(gl.POINTS, 0, this.count)
     gl.bindVertexArray(null)
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null)
-    gl.viewport(0,0,frame[0],frame[1])
-    gl.bindTexture(gl.TEXTURE_2D,this.tex)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.viewport(0, 0, frame[0], frame[1])
+    gl.bindTexture(gl.TEXTURE_2D, this.tex)
     gl.generateMipmap(gl.TEXTURE_2D)
-    gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
-    this.finish({frame,rect:[x,y,r*1.21,r*1.21],sphere,alpha,r},{density:this.tex})
-    gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
-    if(sphere) this.scene.glow(x,y,.21*r,[.55,.79,1.],alpha,.55)
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    this.finish({ frame, rect: [x, y, r * 1.21, r * 1.21], sphere, alpha, r }, { density: this.tex })
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    if (sphere) this.scene.glow(x, y, 0.21 * r, [0.55, 0.79, 1], alpha, 0.55)
   }
 }

@@ -28,6 +28,8 @@ The frame at 36 seconds matches the opening shot. The export ends one frame earl
 
 ## Render and encode
 
+After setup, `npm run film` runs the complete sequence below.
+
 ```sh
 python3 tools/score.py
 bash tools/export-audio.sh
@@ -59,10 +61,10 @@ The player version reads every other lossless frame directly. Both copies put me
 ## Optional asset refreshes
 
 * `python3 tools/ephemeris.py` fetches the Voyager range table from NASA JPL. Rerun the numerical tests if Horizons has issued predictions for a newer trajectory. The film and copy use an explicit reference date.
-* `python3 tools/web.py` uses a C++17 compiler, NumPy and SciPy to evolve 216³ particles on a periodic mesh. Cloud-in-cell mass deposition, FFT gravity and 31 integration steps produce a deterministic set of 620,000 sample positions in `cosmos.bin`. Only the pattern of clustering is illustrative. It is not a reconstruction of observed galaxies.
+* `python3 tools/web.py` uses a C++17 compiler, NumPy and SciPy to evolve 216³ particles on a periodic mesh. Cloud-in-cell mass deposition, FFT gravity and 31 integration steps produce a deterministic set of 620,000 sample positions in `cosmos.bin`. The simulated pattern illustrates clustering. Individual points have no direct correspondence with observed galaxies.
 * `sh tools/texture-sizes.sh` produces lower-memory variants of the large textures with ImageMagick 7.
 * `node tools/posters.mjs` captures transparent fallback WebP portraits using Chromium and ImageMagick 7. Optional integer arguments select specific landmarks.
-* `node tools/card.mjs` renders the wide sharing card. For the vertical cover use the opening frame, for example `magick .render/frames/f00000.png -quality 94 dist/assets/cover.jpg`.
+* `node tools/card.mjs` renders the wide sharing card. For the vertical cover use the opening frame, for example `magick .render/frames/f00000.png -strip -sampling-factor 4:4:4 -quality 94 dist/assets/cover.jpg`.
 * `node tools/stills.mjs 0 3 5 8` creates UI-free screenshots of selected close-ups. Set `SIZE=1920x1080` to change their dimensions.
 
 All texture maps and model files needed to run or render are included in the repository. The [source notes](sources.md) document their provenance. If hosting on another domain, change the absolute Open Graph image URL in [index.html](../dist/index.html).
