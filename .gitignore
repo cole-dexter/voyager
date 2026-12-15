@@ -1,0 +1,8 @@
+node_modules/
+.tmp/
+.render/
+*.log
+__pycache__/
+.DS_Store
+*.wav
+*.tar.gz

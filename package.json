@@ -1,0 +1,12 @@
+{
+  "name": "voyager-scale",
+  "version": "1.0.0",
+  "description": "An interactive trip from Earth to the observable universe and a film rendered by the same WebGL engine.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server --directory dist 3000",
+    "test": "node --test tests/*.test.mjs",
+    "render": "node tools/render.mjs"
+  }
+}
