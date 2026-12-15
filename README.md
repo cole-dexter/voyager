@@ -1,5 +1,7 @@
 # Voyager — A Journey of Scale
 
+[Explore Voyager on GitHub Pages](https://cole-dexter.github.io/voyager-scale/)
+
 How far can a radio message travel in a day? Start over Cape Canaveral, find Voyager 1, and pull back until the whole journey fits inside a single pixel.
 
 ![Earth at the start of the interactive journey](docs/explorer.jpg)
@@ -69,3 +71,7 @@ Run `node tools/check-site.mjs tour` to watch the whole measured journey in real
 After creating the portable HTML, run `PORTABLE=.render/Voyager-offline.html node tools/check-site.mjs media flow desktop` to test the single-file version. The test supplies the HTML to a network-isolated browser, blocks requests for any separate files and compares the browser's downloaded movie with the original.
 
 The repository includes all player assets. Full-resolution capture frames and the separate 60 fps social export stay outside Git.
+
+## Publish on GitHub Pages
+
+The `gh-pages` branch serves the contents of `dist` at its root. After committing changes on `main`, run `git push origin main` and `git subtree push --prefix dist origin gh-pages`. Keep Pages configured to deploy from `gh-pages` and `/ (root)`.
