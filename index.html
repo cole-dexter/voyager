@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#030711" />
+    <meta
+      name="description"
+      content="Follow Voyager 1 from Earth into interstellar space. Zoom out to see where the farthest human-made object fits in the observable universe."
+    />
+    <meta property="og:title" content="How far is Voyager 1?" />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:description"
+      content="Zoom from Cape Canaveral to the edge of the observable universe, one landmark at a time."
+    />
+    <meta
+      property="og:image"
+      content="https://cole-dexter.github.io/voyager/assets/share.jpg"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Voyager 1 above the blue limb of Earth" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <title>Voyager — A Journey of Scale</title>
+    <link rel="icon" type="image/svg+xml" href="assets/mark.svg" />
+    <link rel="preload" as="font" href="assets/fonts/inter.woff2" type="font/woff2" crossorigin />
+    <link rel="preload" as="font" href="assets/fonts/mono.woff2" type="font/woff2" crossorigin />
+    <link rel="preload" as="image" href="assets/posters/0.webp" fetchpriority="high" />
+    <link rel="modulepreload" href="app/scene.js" />
+    <link rel="stylesheet" href="app/style.css" />
+  </head>
+  <body>
+    <noscript>
+      <style>
+        #app {
+          display: none;
+        }
+        body {
+          overflow: auto;
+        }
+      </style>
+      <section class="static-view">
+        <img src="assets/share.jpg" width="1200" height="630" alt="How far is Voyager 1?" />
+        <p>
+          On December 15, 2026, Voyager 1 was about 25.95 billion km from Earth. The observable universe
+          spans 34 trillion times that distance. Enable JavaScript to explore the interactive ruler.
+        </p>
+        <a href="assets/voyager.mp4">Watch the 36-second film</a>
+      </section>
+    </noscript>
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></symbol>
+      <symbol id="minus" viewBox="0 0 24 24"><path d="M4 12h16" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19" /></symbol>
+      <symbol id="play" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M5.4 4.64c0-1.54 1.2-2.1 2.4-1.44l12.08 7.25c1.45.85 1.45 2.25 0 3.1L7.8 20.8c-1.2.67-2.4.1-2.4-1.44z"
+        />
+      </symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4" /></symbol>
+      <symbol id="info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.35" />
+        <path d="M12 11v5.4" />
+        <circle cx="12" cy="7.7" r="1.08" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="expand" viewBox="0 0 24 24">
+        <path
+          d="M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5m-6 0H4a1 1 0 0 1-1-1v-5"
+        />
+      </symbol>
+      <symbol id="shrink" viewBox="0 0 24 24"><path d="M8 3v5H3m18 0h-5V3m0 18v-5h5M3 16h5v5" /></symbol>
+      <symbol id="measure" viewBox="0 0 24 24">
+        <path
+          d="m3 15 12-12q1-1 2 0l4 4q1 1 0 2L9 21q-1 1-2 0l-4-4q-1-1 0-2ZM6 12l2.3 2.3m.8-5.4L11 10.8m1.1-5L14.5 8"
+        />
+      </symbol>
+      <symbol id="planet" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="7.3" />
+        <path d="M4.8 12C2 14.2.9 16 1.6 17c1 1.6 6.75.45 12.17-2.49s9.6-6.1 8.53-7.69q-.7-1-4.8-.6" />
+      </symbol>
+      <symbol id="mouse" viewBox="0 0 24 24">
+        <rect x="5.25" y="1.6" width="13.5" height="20.8" rx="6.75" />
+        <path d="M12 6.2V10" />
+      </symbol>
+      <symbol id="hand" viewBox="0 0 24 24">
+        <path
+          d="M6 13.6 5.8 7.2a1.55 1.55 0 1 1 3.1 0v4.1-7.5a1.6 1.6 0 0 1 3.2 0v7.4-6.4a1.62 1.62 0 0 1 3.24 0v6.6-4.3a1.61 1.61 0 0 1 3.22 0v7.4c0 4.4-2.4 7.45-6.35 7.45-3.6 0-5.05-1.3-7.05-4.21l-2.2-3.73C1.7 11.85 4.05 10.4 6 13.6Z"
+        />
+      </symbol>
+      <symbol id="dimension" viewBox="0 0 26 22"><path d="M2 5v12M24 5v12M2 11h22" /></symbol>
+      <symbol id="range" viewBox="0 0 26 22">
+        <circle cx="4" cy="11" r="2.5" />
+        <circle cx="22" cy="11" r="2.5" />
+        <path d="M7 11h12" stroke-dasharray="1 3" />
+      </symbol>
+      <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v4h16v-4" /></symbol>
+    </svg>
+
+    <main id="app" aria-label="Interactive journey through space">
+      <div id="viewport" role="img" aria-label="A three-dimensional view of Earth from space">
+        <div id="posters" aria-hidden="true">
+          <img
+            id="initial"
+            src="assets/posters/0.webp"
+            fetchpriority="high"
+            width="2048"
+            height="1760"
+            alt=""
+          />
+        </div>
+        <canvas id="sky"></canvas>
+        <canvas id="marks"></canvas>
+      </div>
+      <div class="shade" aria-hidden="true"></div>
+      <header>
+        <button id="home" aria-label="Voyager, return to Earth" title="Return to Earth">
+          <img src="assets/mark.svg" width="48" height="48" alt="" />
+          <span>Voyager</span>
+        </button>
+        <nav aria-label="View options">
+          <button id="mode" aria-pressed="false">
+            <svg><use href="#measure" /></svg><span>True scale</span>
+          </button>
+          <span class="split"></span>
+          <button
+            id="sound"
+            aria-controls="ambience"
+            aria-pressed="false"
+            aria-label="Sound off"
+            title="Turn sound on"
+          >
+            <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="sound-label">Sound off</span>
+          </button>
+          <button id="about" class="round" title="About this journey" aria-label="About this journey">
+            <svg><use href="#info" /></svg>
+          </button>
+          <button id="fullscreen" class="round" title="Enter fullscreen" aria-label="Enter fullscreen">
+            <svg><use href="#expand" /></svg>
+          </button>
+        </nav>
+      </header>
+
+      <div class="feature">
+        <article id="story">
+          <p class="eyebrow" id="region">Our home planet</p>
+          <h1 id="title">Earth</h1>
+          <p class="stat">
+            <svg viewBox="0 0 26 22"><use href="#dimension" /></svg><span id="value">12,742 km</span
+            ><span id="measure-name">mean diameter</span>
+          </p>
+          <p class="copy" id="copy">
+            On September 5, 1977, Voyager 1 left this blue planet. Nothing built by humans has ever traveled
+            farther.
+          </p>
+        </article>
+        <button id="watch" aria-haspopup="dialog">
+          <svg><use href="#play" /></svg><span>Watch film</span><span class="runtime">0:36</span>
+        </button>
+      </div>
+
+      <button id="probe-tag" class="pin" title="Jump to Voyager 1" aria-label="Jump to Voyager 1" hidden>
+        <span class="beacon"></span><span class="pin-name">Voyager 1</span>
+      </button>
+      <section id="distance" hidden aria-label="True scale view">
+        <div class="eyebrow" id="measure-title">Ruler span</div>
+        <h2 id="span"></h2>
+        <p id="ratio"></p>
+      </section>
+
+      <aside class="steps" aria-label="Zoom controls">
+        <button class="round" id="in" aria-label="Zoom in" title="Zoom in (+)">
+          <svg><use href="#plus" /></svg>
+        </button>
+        <button class="round" id="out" aria-label="Zoom out" title="Zoom out (−)">
+          <svg><use href="#minus" /></svg>
+        </button>
+      </aside>
+      <button id="tour" hidden aria-pressed="false">
+        <svg><use href="#play" /></svg><span>Auto zoom</span>
+      </button>
+      <footer>
+        <div id="guide">
+          <span
+            ><svg><use href="#mouse" /></svg>Scroll to zoom</span
+          >
+          <span class="rotate-guide"
+            ><svg><use href="#hand" /></svg>Drag to rotate</span
+          >
+          <span class="touch-guide">Swipe or pinch to zoom</span>
+        </div>
+        <div class="ruler" role="group" aria-label="Zoom to a landmark">
+          <div id="ticks" aria-hidden="true"></div>
+          <div class="rail" aria-hidden="true"><div id="progress"></div></div>
+          <div id="cursor" aria-hidden="true"></div>
+          <div id="landmarks"></div>
+          <input
+            type="range"
+            id="slider"
+            min="0"
+            max="8"
+            step=".001"
+            value="0"
+            autocomplete="off"
+            aria-label="Zoom from Earth to the observable universe"
+          />
+        </div>
+      </footer>
+      <div id="announcement" class="sr-only" role="status" aria-live="polite"></div>
+    </main>
+
+    <audio id="ambience" src="assets/audio/orbit.mp3" preload="none" loop></audio>
+    <dialog id="film" aria-label="Voyager, a 36-second film">
+      <div class="reel">
+        <video
+          controls
+          playsinline
+          preload="none"
+          poster="assets/cover.jpg"
+          aria-label="From Earth to the observable universe"
+        >
+          <source src="assets/voyager.mp4" type="video/mp4" />
+          <track kind="captions" label="English" src="assets/captions.vtt" srclang="en" />
+        </video>
+        <p id="film-status" role="status" hidden>
+          This browser couldn’t play the film.
+          <a href="assets/voyager.mp4" download="Voyager-1.mp4">Download the MP4</a>
+        </p>
+        <button class="round close" data-close aria-label="Close film" autofocus>
+          <svg><use href="#close" /></svg>
+        </button>
+        <a
+          class="round save"
+          download="Voyager-1.mp4"
+          href="assets/voyager.mp4"
+          title="Download the film"
+          aria-label="Download the film"
+          ><svg><use href="#download" /></svg
+        ></a>
+      </div>
+    </dialog>
+
+    <dialog id="details" aria-labelledby="details-title">
+      <div class="notes-head">
+        <p class="eyebrow">Field notes</p>
+        <button class="round close" data-close aria-label="Close information" autofocus>
+          <svg><use href="#close" /></svg>
+        </button>
+      </div>
+      <div class="sheet" tabindex="0" role="region" aria-label="Landmark, controls and credits">
+        <h2 id="details-title">A journey of scale</h2>
+        <h3 id="entry"></h3>
+        <p id="entry-text"></p>
+        <h3>Using the explorer</h3>
+        <p id="instructions">
+          Scroll or pinch to change scale. Drag a scene to rotate it. Double-click or double-tap to reset
+          the angle. Select a landmark, drag the timeline or press the arrow keys to travel. Home and End
+          take you to either limit.
+        </p>
+        <p>
+          Close-ups show each subject enlarged. The gold arc on Earth illustrates Voyager’s departure.
+          Choose <b>True scale</b> to compare lengths along one ruler, then <b>Auto zoom</b> for a
+          continuous trip outward. Positions show distances from Earth, with directions collapsed onto a
+          line. Small dots keep objects visible when their true sizes would disappear. The moving pulse
+          illustrates a signal at a compressed time scale.
+        </p>
+        <p>
+          Each interval on the timeline covers a different ratio. Within an interval, equal steps multiply
+          the distance by equal amounts. One astronomical unit (AU) is about the average distance from Earth
+          to the Sun. A light-year (ly) is the distance light travels in one year, about 9.46 trillion km.
+        </p>
+        <h3>How far is Voyager 1?</h3>
+        <p id="signal"></p>
+        <details>
+          <summary>Film transcript</summary>
+          <p>
+            How far is Voyager 1? It left Earth in 1977, flew past Jupiter in March 1979 and Saturn in
+            November 1980. In December 2026, it’s 25.95 billion km from Earth. A signal takes over 24 hours
+            to reach Earth. The nearest star beyond the Sun, Proxima Centauri, is about 1,550 times farther.
+          </p>
+          <p>
+            Shrink the Milky Way to the size of Earth. Voyager would be just 35 cm from home. Our galaxy is
+            one of billions. The observable universe is about 93 billion light-years across. That’s 34
+            trillion times the distance to Voyager.
+          </p>
+        </details>
+        <details>
+          <summary>Sources and credits</summary>
+          <div id="credits"></div>
+        </details>
+      </div>
+    </dialog>
+    <script type="module" src="app/main.js"></script>
+  </body>
+</html>
