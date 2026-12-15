@@ -21,7 +21,7 @@ lib.deposit.argtypes = [c.c_void_p, c.c_void_p, c.c_int, c.c_int]
 lib.sample.argtypes = [c.c_void_p, c.c_void_p, c.c_void_p, c.c_int, c.c_int]
 lib.deposit.restype = lib.sample.restype = None
 
-n = int(os.getenv('WEB_SIZE', 144))
+n = int(os.getenv('WEB_SIZE', 216))
 rng = np.random.default_rng(3105)
 kx = np.float32(fft.fftfreq(n)*np.pi*2)
 k = [kx[:,None,None],kx[None,:,None],np.float32(fft.rfftfreq(n)*np.pi*2)[None,None,:]]
@@ -60,7 +60,7 @@ def snapshot(dest=out/os.getenv("WEB_OUTPUT","cosmos.bin")):
 # Log-scale-factor steps, with drag integrated over each kick.
 step = .107
 drag = np.float32(np.exp(-.5*step))
-for i in range(int(os.getenv('WEB_STEPS',38))):
+for i in range(int(os.getenv('WEB_STEPS',31))):
     grid = np.zeros((n,n,n),np.float32)
     lib.deposit(p.ctypes.data, grid.ctypes.data, count, n)
     g = accel(fft.rfftn(grid-1,workers=3),p)

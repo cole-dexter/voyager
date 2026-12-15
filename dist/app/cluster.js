@@ -13,14 +13,14 @@ void main(){
   v = vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;
   float depth = pos.z + flight;
   float z = max(.015,depth);
-  float size = (.011 + .027*pose.x*pose.x)/z;
+  float size = (.005 + .022*pow(pose.x,3.7))/z;
   vec2 uv = pos.xy / z;
   aspect = pose.y*.78+.22;
   float angle = pose.z * TAU;
   vec2 offset=rot(angle)*vec2(v.x,v.y*aspect)*size;
   vec2 origin=(2.*center/frame-1.)*vec2(1.,-1.);
   gl_Position=vec4(origin + (uv+offset)*scale*2./frame, .82, 1.);
-  opacity=alpha*smoothstep(.01,.07,depth)*(1.-smoothstep(1.15,2.415,z))*(.51+.8*pose.x);
+  opacity=alpha*smoothstep(.01,.07,depth)*(1.-smoothstep(1.15,2.415,z))*(.52+.44*pose.x);
   if (opacity < .002) gl_Position.x=2.;
   tint=pose.w;
   bulge=smoothstep(.53,.99,fract(pose.w*8.751));
@@ -35,10 +35,10 @@ void main(){
   vec2 uv=rot(tint*7.34)*vec2(v.x, v.y*sign(tint-.52));
   float luma=texture(galaxy,.5+.48*uv).g;
   float haze=exp(-d*5.);
-  float disk=luma*(1.-smoothstep(.64,1.,d))+.47*haze;
-  float spheroid=exp(-d*4.65)*1.39;
+  float disk=pow(luma,1.26)*(1.-smoothstep(.58,1.,d))+.45*haze;
+  float spheroid=exp(-d*4.9)*1.38;
   float neb=mix(disk,spheroid,bulge);
-  vec3 c=mix(vec3(.4,.59,1.),vec3(1.,.655,.32),tint);
+  vec3 c=mix(vec3(.61,.76,1.),vec3(1.,.59,.26),tint);
   c=mix(c,vec3(1.,.94,.82),smoothstep(.38,.92,neb));
   color=vec4(c*neb*opacity,0.);
 }`
