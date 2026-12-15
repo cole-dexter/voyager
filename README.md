@@ -14,6 +14,12 @@ python3 -m http.server 3000 --directory dist
 
 Open [localhost:3000](http://localhost:3000/). A web server allows the browser to load the model, data and ES modules. The same directory can go on any static host that serves JavaScript modules, MP4, WebVTT and WOFF2 with the correct content types. Byte ranges let the player seek efficiently.
 
+## Take the explorer offline
+
+Run `npm run portable` with Node.js 20.1 or later. This creates `.render/Voyager-offline.html` from the files in `dist`. Copy the single HTML file to another computer and open it in a modern desktop browser. It includes the 3D model, images, measurement data, soundtrack, 36-second film and captions. The external links in the source notes still need a connection.
+
+The export is about 67 MB. A browser or managed device may restrict scripts in local files. In that case, use the hosted site or the local server above. Keep the hosted site on the regular `dist` version so visitors can explore without downloading the movie.
+
 ## Explore
 
 * **Close-ups** frame each subject for detail. Drag horizontally to turn it. Double-click to reset the angle. Select the gold Voyager marker on Earth to jump to the spacecraft.
@@ -59,5 +65,7 @@ CHROMIUM=/usr/bin/chromium npm run check:browser
 Set `CHROMIUM` to your installed Chrome or Chromium executable. If the variable is absent the scripts try the Linux system Chromium and then Playwright's browser. The suite also runs axe-core against the Earth, ruler, mobile and information views. Browser checks save screenshots under `.render/screens/`. Individual groups can run separately, for example `node tools/check-site.mjs flow touch media`.
 
 Run `node tools/check-site.mjs tour` to watch the whole measured journey in real time and verify every stop. For a second browser engine, install Playwright WebKit with `npx playwright install webkit` and run `npm run check:webkit`. That suite checks the timeline, accessible controls and fallback layouts in WebKit.
+
+After creating the portable HTML, run `PORTABLE=.render/Voyager-offline.html node tools/check-site.mjs media flow desktop` to test the single-file version. The test supplies the HTML to a network-isolated browser, blocks requests for any separate files and compares the browser's downloaded movie with the original.
 
 The repository includes all player assets. Full-resolution capture frames and the separate 60 fps social export stay outside Git.

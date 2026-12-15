@@ -10,6 +10,8 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 const { chromium, webkit } = createRequire(import.meta.url)('playwright')
 const useWebKit = process.env.BROWSER_ENGINE === 'webkit'
+const portable = process.env.PORTABLE
+const base = 'https://app.invalid/'
 const site = fileURLToPath(new URL('../dist/', import.meta.url))
 const executablePath =
   process.env.CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
@@ -28,7 +30,7 @@ const browser = useWebKit
         '--disable-dev-shm-usage',
       ],
     })
-const folder = useWebKit ? '.render/wpe' : '.render/screens'
+const folder = (useWebKit ? '.render/wpe' : '.render/screens') + (portable ? '-portable' : '')
 mkdirSync(folder, { recursive: true })
 const errors = []
 async function open(width, height, { fallback = false, motion = false, hash = '', phone = false } = {}) {
@@ -56,9 +58,18 @@ async function open(width, height, { fallback = false, motion = false, hash = ''
     if (['warning', 'error'].includes(m.type()) && !m.text().includes('GPU stall'))
       console.log(m.text().slice(0, 200))
   })
+  if (portable && !useWebKit) await page.context().setOffline(true)
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url())
     if (url.protocol === 'blob:' && url.origin === 'https://app.invalid') return route.continue()
+    if (portable) {
+      // Fulfill only the main document, including reloads. A dependency on
+      // any other asset or network request fails the standalone test.
+      if (url.href.split('#')[0] === base && route.request().isNavigationRequest())
+        return route.fulfill({ path: portable, contentType: 'text/html; charset=utf-8' })
+      errors.push('External request ' + url.href.slice(0, 150))
+      return route.abort()
+    }
     if (url.hostname !== 'app.invalid') return route.abort()
     const file = path.join(site, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname))
     if (!file.startsWith(site) || !existsSync(file)) {
@@ -82,7 +93,7 @@ async function open(width, height, { fallback = false, motion = false, hash = ''
     }
     return route.fulfill({ path: file })
   })
-  await page.goto('https://app.invalid/' + hash)
+  await page.goto(base + hash)
   await page.waitForSelector(fallback ? '#app.fallback' : '#app.ready')
   await page.evaluate(() => document.fonts.ready)
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
@@ -194,7 +205,7 @@ async function flow() {
   }
   await page.locator('#probe-tag').click()
   await step(3)
-  await page.waitForURL('**/#voyager')
+  await page.waitForURL(base + '#voyager')
   assert.match(await page.locator('#value').innerText(), /billion km/)
   await page.locator('#in').click()
   await step(2)
@@ -224,7 +235,7 @@ async function flow() {
   await page.mouse.up()
   await step(3)
   await page.locator('#mode').click()
-  await page.waitForURL('**/#scale/voyager')
+  await page.waitForURL(base + '#scale/voyager')
   await page.waitForFunction(
     () => document.querySelector('#measure-title').textContent === 'Earth to Voyager 1'
   )
@@ -273,7 +284,7 @@ async function touch() {
   await send('touchMove', [[191, 332]])
   await send('touchMove', [[189, 189]])
   await send('touchEnd', [])
-  await page.waitForURL('**/#moon')
+  await page.waitForURL(base + '#moon')
   await page.locator('#mode').tap()
   await send('touchStart', [
     [45, 395],
@@ -294,17 +305,17 @@ async function touch() {
     [345, 395],
   ])
   await send('touchEnd', [])
-  await page.waitForURL('**/#scale/moon')
+  await page.waitForURL(base + '#scale/moon')
   await page.locator('#home').tap()
   assert.equal(await page.locator('#slider').inputValue(), '0')
   const bar = await page.locator('#slider').boundingBox()
   const tick = (i) => [bar.x + (bar.width * i) / 8, bar.y + bar.height / 2]
   await page.touchscreen.tap(...tick(3))
-  await page.waitForURL('**/#voyager')
+  await page.waitForURL(base + '#voyager')
   await send('touchStart', [tick(3)])
   for (const n of [3.7, 4.45, 5.4, 6.1, 7.1, 7.94]) await send('touchMove', [tick(n)])
   await send('touchEnd', [])
-  await page.waitForURL('**/#universe')
+  await page.waitForURL(base + '#universe')
   await page.locator('#about').tap()
   await screen(page, 'mobile-notes')
   await page.locator('#details summary').last().tap()
@@ -338,18 +349,18 @@ async function movement() {
     const s = document.querySelector('#slider').valueAsNumber
     return s > 0.05 && s < 2.95
   })
-  await page.waitForURL('**/#voyager')
+  await page.waitForURL(base + '#voyager')
   await page.locator('#out').click()
   await page.locator('#in').click()
-  await page.waitForURL('**/#voyager')
+  await page.waitForURL(base + '#voyager')
   await page.getByRole('button', { name: 'Go to Observable Universe' }).locator('span').click()
-  await page.waitForURL('**/#universe')
+  await page.waitForURL(base + '#universe')
   await page.locator('#mode').click()
-  await page.waitForURL('**/#scale/universe')
+  await page.waitForURL(base + '#scale/universe')
   await page.locator('#in').click()
-  await page.waitForURL('**/#scale/cosmic-web')
+  await page.waitForURL(base + '#scale/cosmic-web')
   await page.keyboard.press('Escape')
-  await page.waitForURL('**/#cosmic-web')
+  await page.waitForURL(base + '#cosmic-web')
   if (await page.locator('#fullscreen').isVisible()) {
     await page.locator('#fullscreen').click()
     await page.waitForFunction(() => !!document.fullscreenElement)
@@ -407,7 +418,7 @@ async function autoZoom() {
   ]
   await app.locator('#tour').tap()
   for (const [i, name] of names.entries()) {
-    await app.waitForURL('**/#scale/' + name)
+    await app.waitForURL(base + '#scale/' + name)
     assert.equal(await app.locator('#slider').inputValue(), String(i))
     const title = await app.locator('#measure-title').textContent()
     assert.notEqual(title, 'Ruler span')
@@ -477,7 +488,15 @@ async function media() {
   const link = app.locator('#film a.save')
   assert.ok(await link.isVisible())
   assert.equal(await link.getAttribute('download'), 'Voyager-1.mp4')
-  assert.equal(await link.getAttribute('href'), 'assets/voyager.mp4')
+  if (portable) {
+    const [download] = await Promise.all([app.waitForEvent('download'), link.tap()])
+    assert.equal(download.suggestedFilename(), 'Voyager-1.mp4')
+    assert.equal(await download.failure(), null)
+    assert.ok(
+      readFileSync(await download.path()).equals(readFileSync(path.join(site, 'assets/voyager.mp4')))
+    )
+    console.log('Verified native offline MP4 download')
+  } else assert.equal(await link.getAttribute('href'), 'assets/voyager.mp4')
   const hash = await link.evaluate(async (a) => {
     const data = await fetch(a.href)
     if (!data.ok) throw new Error('Film download failed with status ' + data.status)
@@ -560,7 +579,7 @@ try {
     const app = await open(390, 844, { phone: true, fallback: useWebKit })
     await screen(app, 'mobile')
     await app.locator('#probe-tag').tap()
-    await app.waitForURL('**/#voyager')
+    await app.waitForURL(base + '#voyager')
     await screen(app, 'mobile-probe')
     await app.locator('#mode').tap()
     await screen(app, 'mobile-measure')

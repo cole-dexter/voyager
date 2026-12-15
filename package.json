@@ -6,6 +6,7 @@
   "private": true,
   "scripts": {
     "start": "python3 -m http.server --directory dist 3000",
+    "portable": "node tools/portable.mjs",
     "test": "node --test tests/*.test.mjs",
     "render": "node tools/render.mjs --png --fps 60 --resume",
     "score": "python3 tools/score.py && bash tools/export-audio.sh",
