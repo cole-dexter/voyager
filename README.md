@@ -74,4 +74,4 @@ The repository includes all player assets. Full-resolution capture frames and th
 
 ## Publish on GitHub Pages
 
-The `gh-pages` branch serves the contents of `dist` at its root. After committing changes on `main`, run `git push origin main` and `git subtree push --prefix dist origin gh-pages`. Keep Pages configured to deploy from `gh-pages` and `/ (root)`.
+The `gh-pages` branch serves the contents of `dist` at its root. After committing changes on `main`, run `git push origin main` and `bash tools/pages.sh`. Keep Pages configured to deploy from `gh-pages` and `/ (root)`.
