@@ -1,4 +1,4 @@
-import {AU, EARTH, GALAXY, LY, MOON, PROXIMA, ANDROMEDA, UNIVERSE, WEB,
+import {AU, C, EARTH, GALAXY, LY, MOON, PROXIMA, ANDROMEDA, UNIVERSE, WEB,
         clamp, formatSpan, spanAt, smooth, mix} from './scales.js'
 
 const gold = '#ffc484', pale = '#e5eeff'
@@ -80,8 +80,8 @@ export function launchArc(ctx, {w,h,frame,orbit,time,progress,pin,compact=false}
   ctx.restore()
 }
 
+const f = new Intl.NumberFormat('en-US', {maximumSignificantDigits:3})
 export function factor(n) {
-  const f = new Intl.NumberFormat('en-US', {maximumSignificantDigits:3})
   for (const [d,u] of [[1e12,'trillion'],[1e9,'billion'],[1e6,'million']]) {
     if(n>=d) return f.format(n/d)+' '+u
   }
@@ -89,7 +89,7 @@ export function factor(n) {
 }
 export function relativeSpan(km,voyager) {
   const n=km/voyager
-  if(Math.abs(Math.log(n))<.001) return 'The distance from Earth to Voyager 1'
+  if(Math.abs(Math.log(n))<.001) return factor(km/EARTH)+' Earth diameters · '+factor(km/AU)+' AU'
   if(n<1) return 'Voyager 1 is '+factor(1/n)+' ruler lengths from Earth'
   return factor(n)+' × the distance from Earth to Voyager 1'
 }
@@ -100,12 +100,12 @@ export function relativeSpan(km,voyager) {
 export function rulerGeometry(w,h,progress,stops) {
   const span=spanAt(stops,progress)
   const compact=w/h<.92
-  const y=h*(compact?.512:.535)
+  const y=h*(compact?.51:.526)
   const maxWidth=w*(compact?.73:.685)
   const disk = Math.max(1-smooth(.03,.76,progress),
     smooth(4.18,4.93,progress)*(1-smooth(5,5.82,progress)),
     smooth(6.25,7,progress))
-  const width=mix(maxWidth, Math.min(h*.31,w*.67),disk)
+  const width=mix(maxWidth, Math.min(h*.298,w*.645),disk)
   const left=(w-width)/2
   const galactic=smooth(4.12,4.95,progress)*(1-smooth(5,5.7,progress))
   const center=mix(0,.5,disk)+.26*galactic
@@ -124,9 +124,10 @@ export function drawRuler(ctx,scene, {w,h,stops,progress,dpr,time}) {
     {distance:0, label:'Earth',size:EARTH, id:0},
     {distance:MOON,label:'Moon',size:3475,id:1},
     {distance:AU,label:'Sun',size:1_392_700,id:2},
-    {distance:3600*299792.458,label:'1 light-hour', ref:true},
-    {distance:30.1*AU,label:'30.1 AU', ref:true},
+    {distance:3600*C,label:'1 light-hour', ref:true},
+    {distance:30.1*AU,label:compact?'30 AU':'30 AU · Neptune’s orbit', ref:true},
     {distance:voyager,label:'Voyager 1',primary:true},
+    {distance:.1*LY,label:'0.1 light-year',ref:true},
     {distance:LY,label:'1 light-year',ref:true},
     {distance:PROXIMA,label:compact?'Proxima':'Proxima Centauri',size:214_000,id:4},
     {distance:ANDROMEDA,label:'Andromeda',size:200_000*LY,id:6}
@@ -143,15 +144,35 @@ export function drawRuler(ctx,scene, {w,h,stops,progress,dpr,time}) {
       ctx.restore()
     }
   }
-  const backdrop = (a,b,x,k,km,adjust=1) => {
-    const alpha = smooth(a,b,progress)*(1-smooth(b+.03,b+.91,progress))
+  const backdrop = (b,x,k,km) => {
+    const radius = km*scale*.5
+    // The next layer fills the view before its edges fit on the screen.
+    // Keep this scaled correctly even during the transition.
+    const reveal = .56*smooth(3.45,.26,radius/h)+.44*smooth(1.15,.206,radius/h)
+    const alpha = reveal*(1-smooth(b+.22,b+.89,progress))
     if(alpha<.001) return
-    draw(k,x,y,Math.min(km*scale*.5*adjust,h*1.5),alpha)
+    draw(k,x,y,radius,alpha)
   }
-  backdrop(4.43,5,w/2,5,GALAXY)
-  backdrop(6.5,7,w/2,7,WEB)
-  backdrop(7.42,8,w/2,8,UNIVERSE)
+  // In the galactic disk the Sun is about 26,000 ly from the center.
+  backdrop(5,earth-.26*GALAXY*scale,5,GALAXY)
+  backdrop(7,earth,7,WEB)
+  backdrop(8,earth,8,UNIVERSE)
   ctx.save()
+  // Over the luminous web, shade the ruler as its backdrop passes behind it.
+  const veil=(smooth(6.45,6.81,progress)*(1-smooth(6.87,7,progress))+
+    smooth(7.42,7.78,progress)*(1-smooth(7.88,8,progress)))
+  if(veil>.001){
+    ctx.save()
+    ctx.globalAlpha=veil
+    const shade=ctx.createLinearGradient(0,baseline-36,0,baseline+62)
+    shade.addColorStop(0,'#02050c00')
+    shade.addColorStop(.32,'#02050c9c')
+    shade.addColorStop(.66,'#02050cb4')
+    shade.addColorStop(1,'#02050c00')
+    ctx.fillStyle=shade
+    ctx.fillRect(0,baseline-36,w,98)
+    ctx.restore()
+  }
   ctx.strokeStyle='#c8d8f268'
   ctx.lineWidth=1
   ctx.beginPath()
@@ -162,7 +183,7 @@ export function drawRuler(ctx,scene, {w,h,stops,progress,dpr,time}) {
     line(ctx,x,baseline-l,x,baseline+l)
   }
   ctx.stroke()
-  text(ctx,formatSpan(span),w/2,baseline+(compact?23:28),compact?12:14,gold,'center','Plex')
+  text(ctx,'1 px ≈ '+formatSpan(1/scale),w/2,baseline+(compact?23:28),compact?12:14,gold,'center','Plex')
   const length=voyager*scale
   if(length>1.8 && length<=width*1.25) {
     ctx.beginPath()
@@ -194,10 +215,31 @@ export function drawRuler(ctx,scene, {w,h,stops,progress,dpr,time}) {
 
   // A dimmed extension line and parallel guides keep the endpoint legible
   // even when the planets themselves have shrunk below a pixel.
-  if(progress>.46 && progress<6.6){
+  if(progress>.17 && progress<6.6){
     const start=earth+EARTH*scale/2
     const end=visible.at(-1)
     const final=end.x-end.r
+    const fraction=progress%1
+    const next=stops[Math.ceil(progress)]
+    if(fraction>.071 && fraction<.926 && next && next.km>span*1.03 && final<right-width*.27){
+      ctx.save()
+      ctx.globalAlpha=smooth(.07,.21,fraction)*(1-smooth(.75,.93,fraction))
+      ctx.strokeStyle='#d6e5ff60'
+      ctx.beginPath()
+      ctx.setLineDash([2.4,7])
+      line(ctx,Math.max(start,end.x+end.r),y,right,y)
+      ctx.stroke()
+      ctx.setLineDash([])
+      const nextLabel=next.label+' · '+factor(next.km/span)+'×'
+      ctx.font='490 '+(fontsize-1)+'px Inter, sans-serif'
+      // Keep the upcoming landmark clear of the Earth/Voyager marker and
+      // planet captions, including the off-center Sun in the Milky Way.
+      const labelLeft=right-ctx.measureText(nextLabel).width
+      if(labelLeft>end.x+Math.max(end.r+10,merged?78:48)){
+        text(ctx,nextLabel,right,y-26,fontsize-1,'#bdc7db','right')
+      }
+      ctx.restore()
+    }
     if(final>start+1) {
       ctx.save()
       ctx.beginPath()
@@ -214,17 +256,17 @@ export function drawRuler(ctx,scene, {w,h,stops,progress,dpr,time}) {
     }
   }
   const occupied=[]
-  const atGalaxy = progress>4.54 && progress<5.54
+  const atGalaxy = progress>4.84 && progress<5.35
   for (const b of visible.sort((a,b)=>(b.primary?2:!b.distance?1:0)-(a.primary?2:!a.distance?1:0))) {
     const {x,r,d,ref,primary}=b
-    if(ref && (visible.some(o=>o!==b && Math.abs(o.x-x)<50))) continue
+    if(ref && (visible.some(o=>o!==b && Math.abs(o.x-x)<(compact?24:40)))) continue
     if(b.distance && !primary && (d<width*.052 || visible.some(o=>o.primary&&Math.abs(o.x-x)<20))) continue
     const color=primary?gold:ref?'#8897aa':pale
     let caption=b.label
     if(!b.distance && merged) caption='Earth + Voyager 1'
     if(!b.distance && atGalaxy) caption='Solar system'
     if (!b.distance && progress<.17) caption='Earth'
-    if (!b.distance && progress>.04 && !merged || b.distance) guide(x,y+Math.max(4,r+4),baseline-4,primary?'#ffc082cc':'#c9daef66')
+    if ((!b.distance && progress>.04 && !merged) || b.distance) guide(x,y+Math.max(4,r+4),baseline-4,primary?'#ffc082cc':'#c9daef66')
     if (r<1.65) {
       ctx.shadowBlur=12
       ctx.shadowColor=color
@@ -237,11 +279,12 @@ export function drawRuler(ctx,scene, {w,h,stops,progress,dpr,time}) {
         ctx.stroke()
       }
     }
-    const textWidth=caption.length*fontsize*.59+14
+    ctx.font='490 '+(ref?fontsize-1:fontsize)+'px Inter, sans-serif'
+    const textWidth=ctx.measureText(caption).width+12
     const tx=clamp(x,textWidth*.5+4,w-textWidth*.5-4)
     const crowded=occupied.some(o=>Math.abs(o.x-tx)<(o.w+textWidth)*.5)
     let ty=y-Math.max(32,r+19)
-    if(!b.distance && merged) ty=y-Math.min(h*.115,Math.max(45,width*.3))
+    if(!b.distance && merged) ty=y-35
     if(crowded && (b.distance || ref)) continue
     if(crowded) ty=y+Math.max(33,r+18)
     if(!crowded) occupied.push({x:tx,w:textWidth})
@@ -252,16 +295,22 @@ export function drawRuler(ctx,scene, {w,h,stops,progress,dpr,time}) {
       line(ctx,x,y+sign*11,x,ty-sign*11)
       ctx.stroke()
     }
-    if(!b.distance && (progress<.08 || merged && !atGalaxy)) ty=y
+    if(!b.distance && progress<.36) ty=y
     if(!b.distance && merged) {
-      ty=y-33
       ctx.fillStyle='#030915c9'
       ctx.beginPath()
       ctx.roundRect(tx-textWidth*.5,ty-13,textWidth,26,8)
       ctx.fill()
     }
     text(ctx,caption,tx,ty,ref?fontsize-1:fontsize,color)
+    if(!b.distance&&merged&&progress<4.72&&baseline-y>=60){
+      const hint='Less than 1 px apart'
+      const x0=clamp(x,compact?69:77,w-(compact?69:77))
+      text(ctx,hint,x0,y+29,fontsize-1,gold)
+    }
   }
   ctx.restore()
-  return {span,label:formatSpan(span),ratio:relativeSpan(span,voyager)}
+  const labels=['Earth’s diameter','Earth to the Moon','Earth to the Sun','Earth to Voyager 1','Earth to Proxima Centauri','Milky Way diameter','Earth to Andromeda','Cosmic web sample','Observable universe diameter']
+  const title=Math.abs(progress-Math.round(progress))<.00001?labels[Math.round(progress)]:'Ruler span'
+  return {span,title,label:formatSpan(span),ratio:relativeSpan(span,voyager)}
 }

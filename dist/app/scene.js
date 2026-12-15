@@ -6,13 +6,14 @@ import {makeProbe} from './probe.js'
 import {clamp, smooth, mix} from './scales.js'
 
 export class Scene {
-  constructor(canvas, {capture=false} = {}) {
+  constructor(canvas, {capture=false, compact=false} = {}) {
     this.canvas = canvas
     this.capture = capture
     const gl = this.gl = canvas.getContext('webgl2', {
       alpha:false, antialias:true, powerPreference:'high-performance', preserveDrawingBuffer:capture
     })
     if (!gl) throw new Error('WebGL 2 unavailable')
+    this.compact = compact || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096
     this.images = {}
     this.paintSky = program(gl,quad,skyShader)
     this.paintStars = program(gl,starVertex,starFragment)
@@ -48,7 +49,8 @@ export class Scene {
         return
       }
       const ext = key==='rings'?'png':'jpg'
-      const url = new URL('../assets/images/'+key+'.'+ext, import.meta.url)
+      const small = this.compact && ['day','clouds','night','sky','moon','spiral','andromeda'].includes(key)
+      const url = new URL('../assets/images/'+(small?'compact/':'')+key+'.'+ext, import.meta.url)
       const img = await loadImage(url)
       this.images[key] = texture(gl,img, ['sky','spiral','andromeda'].includes(key)?false:'x')
     }))

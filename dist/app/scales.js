@@ -46,8 +46,10 @@ export function lightTime(seconds) {
 export function landmarks(at) {
   const v = voyager(at)
   const ratio = Math.round(PROXIMA / v.km / 10) * 10
-  const hours = Math.floor(v.lightSeconds / 3600)
-  const minutes = Math.round(v.lightSeconds % 3600 / 60)
+  const hours = Math.floor(Math.round(v.lightSeconds / 60) / 60)
+  const minutes = Math.round(v.lightSeconds / 60) % 60
+  const atEarthScale = Math.round(v.km / GALAXY * EARTH * 1e5)
+  const across = Math.round(UNIVERSE / v.km / 1e12)
   return [
     {
       id: 'earth', label: 'Earth', name: 'Earth', tag: 'Our home planet',
@@ -71,7 +73,7 @@ export function landmarks(at) {
       id: 'voyager', label: 'Voyager 1', name: 'Voyager 1', tag: 'Interstellar space',
       metric: (v.km / 1e9).toFixed(2), unit: 'billion km', measure: 'from Earth', km: v.km,
       copy: 'Even at the speed of light, a signal from the most distant human-made object takes ' +
-        (minutes === 60 ? hours + 1 : hours) + (minutes === 60 || minutes === 0 ? ' hours' : ' hours and ' + minutes + (minutes === 1 ? ' minute' : ' minutes')) + ' to reach Earth.',
+        hours + (minutes === 0 ? ' hours' : ' hours and ' + minutes + (minutes === 1 ? ' minute' : ' minutes')) + ' to reach Earth.',
       note: 'Voyager 1 crossed the heliopause in 2012. It is traveling at about 17 km/s relative to the Sun. Earth’s orbit changes our distance to it throughout the year.'
     },
     {
@@ -83,8 +85,8 @@ export function landmarks(at) {
     {
       id: 'milky-way', label: 'Milky Way', name: 'Milky Way', tag: 'Our home galaxy',
       metric: '100,000', unit: 'light-years', measure: 'across', km: GALAXY,
-      copy: 'The Sun is one of hundreds of billions of stars here. On a map of our galaxy the size of Earth, Voyager 1 would be just 35 centimeters from home.',
-      note: 'The stellar disk has no sharp edge. We use its approximate diameter and place the Sun about 26,000 light-years from the center.'
+      copy: 'Shrink the Milky Way to the size of Earth. On that scale, Voyager 1 would be just ' + atEarthScale + ' centimeters from home.',
+      note: 'The Sun is one of hundreds of billions of stars in this galaxy. Its stellar disk has no sharp edge. We use its approximate diameter and place the Sun about 26,000 light-years from the center.'
     },
     {
       id: 'andromeda', label: 'Andromeda', name: 'Andromeda', tag: 'The Local Group',
@@ -101,8 +103,8 @@ export function landmarks(at) {
     {
       id: 'universe', label: 'Universe', name: 'Observable Universe', tag: 'The cosmic horizon',
       metric: '93', unit: 'billion ly', measure: 'across', km: UNIVERSE,
-      copy: 'Light has traveled for up to 13.8 billion years while space itself expanded. How far the universe extends beyond what we can see is unknown.',
-      note: 'The sphere represents our observable region today. Its boundary is a horizon, not a physical shell. An observer elsewhere would have a different horizon.'
+      copy: 'That’s about ' + across + ' trillion times the distance to Voyager 1. How far the universe extends beyond our view is unknown.',
+      note: 'Space has expanded during the 13.8 billion years since the Big Bang. The sphere shows how large our observable region is today. Its rim marks how far we can see. An observer elsewhere would have a different horizon.'
     }
   ]
 }
