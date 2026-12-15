@@ -8,21 +8,27 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-const { chromium } = createRequire(import.meta.url)('playwright')
+const { chromium, webkit } = createRequire(import.meta.url)('playwright')
+const useWebKit = process.env.BROWSER_ENGINE === 'webkit'
 const site = fileURLToPath(new URL('../dist/', import.meta.url))
 const executablePath =
   process.env.CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
-const browser = await chromium.launch({
-  executablePath,
-  headless: true,
-  args: [
-    '--enable-unsafe-swiftshader',
-    '--use-angle=swiftshader',
-    '--ignore-gpu-blocklist',
-    '--disable-dev-shm-usage',
-  ],
-})
-const folder = '.render/screens'
+const browser = useWebKit
+  ? await webkit.launch({
+      headless: true,
+      executablePath: process.env.WEBKIT,
+    })
+  : await chromium.launch({
+      executablePath,
+      headless: true,
+      args: [
+        '--enable-unsafe-swiftshader',
+        '--use-angle=swiftshader',
+        '--ignore-gpu-blocklist',
+        '--disable-dev-shm-usage',
+      ],
+    })
+const folder = useWebKit ? '.render/wpe' : '.render/screens'
 mkdirSync(folder, { recursive: true })
 const errors = []
 async function open(width, height, { fallback = false, motion = false, hash = '', phone = false } = {}) {
@@ -52,6 +58,7 @@ async function open(width, height, { fallback = false, motion = false, hash = ''
   })
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url())
+    if (url.protocol === 'blob:' && url.origin === 'https://app.invalid') return route.continue()
     if (url.hostname !== 'app.invalid') return route.abort()
     const file = path.join(site, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname))
     if (!file.startsWith(site) || !existsSync(file)) {
@@ -384,6 +391,34 @@ async function spans() {
   await page.close()
 }
 
+// This is a real-time run. It also covers the final transition into Replay.
+async function autoZoom() {
+  const app = await open(390, 844, { phone: true, fallback: true, hash: '#scale/earth' })
+  const names = [
+    'earth',
+    'moon',
+    'sun',
+    'voyager',
+    'proxima',
+    'milky-way',
+    'andromeda',
+    'cosmic-web',
+    'universe',
+  ]
+  await app.locator('#tour').tap()
+  for (const [i, name] of names.entries()) {
+    await app.waitForURL('**/#scale/' + name)
+    assert.equal(await app.locator('#slider').inputValue(), String(i))
+    const title = await app.locator('#measure-title').textContent()
+    assert.notEqual(title, 'Ruler span')
+    console.log('Measured', title, await app.locator('#span').textContent())
+  }
+  await app.waitForSelector('#tour[aria-pressed=false]')
+  assert.equal(await app.locator('#tour').innerText(), 'Replay zoom')
+  assert.ok(await app.locator('#out').isDisabled())
+  await app.close()
+}
+
 async function accessibility() {
   const app = await open(1280, 800, { fallback: true })
   await app.addScriptTag({ path: createRequire(import.meta.url).resolve('axe-core/axe.min.js') })
@@ -466,6 +501,9 @@ async function media() {
 
 try {
   const actions = process.argv.slice(2)
+  // The Chromium suite also exercises the CDP gesture driver and GPU loss.
+  if (useWebKit && !actions.length) actions.push('flow', 'accessibility', 'mobile', 'small')
+  if (actions.includes('tour')) await autoZoom()
   if (!actions.length || actions.includes('accessibility')) await accessibility()
   if (!actions.length || actions.includes('flow')) await flow()
   if (!actions.length || actions.includes('touch')) await touch()
@@ -519,7 +557,7 @@ try {
     await app.close()
   }
   if (!actions.length || actions.includes('mobile')) {
-    const app = await open(390, 844, { phone: true })
+    const app = await open(390, 844, { phone: true, fallback: useWebKit })
     await screen(app, 'mobile')
     await app.locator('#probe-tag').tap()
     await app.waitForURL('**/#voyager')

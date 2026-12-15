@@ -523,34 +523,51 @@ app.addEventListener(
   { passive: false }
 )
 
+// Native range drag events differ across engines, particularly for touch
+// input. Map the actual pointer position onto the same rail we draw.
+function railPosition(event) {
+  const { left, width } = scrubStart
+  return Math.round(clamp((event.clientX - left) / width) * LAST * 1000) / 1000
+}
 slider.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || movingSlider) return
+  e.preventDefault()
+  slider.focus({ preventScroll: true })
   pauseTour()
   movingSlider = true
-  scrubStart = { pointer: e.clientX, progress: p, dragging: false }
+  const { left, width } = slider.getBoundingClientRect()
+  scrubStart = { id: e.pointerId, pointer: e.clientX, left, width, dragging: false }
   spin = [0, 0]
   transition = null
   clearTimeout(settleTimer)
   slider.setPointerCapture(e.pointerId)
 })
 slider.addEventListener('pointermove', (e) => {
-  if (scrubStart && Math.abs(e.clientX - scrubStart.pointer) > 3) scrubStart.dragging = true
+  if (!scrubStart || e.pointerId !== scrubStart.id) return
+  if (!scrubStart.dragging && Math.abs(e.clientX - scrubStart.pointer) <= 3) return
+  scrubStart.dragging = true
+  const value = railPosition(e)
+  slider.value = value
+  go(value, { absolute: true, instant: true })
 })
 slider.addEventListener('input', () => {
-  if (!scrubStart || scrubStart.dragging) go(+slider.value, { absolute: true, instant: true })
+  if (!scrubStart) go(+slider.value, { instant: true })
 })
-function releaseSlider() {
-  if (!movingSlider) return
-  const value = +slider.value
-  const dragging = scrubStart?.dragging
+function releaseSlider(e) {
+  if (!scrubStart || e.pointerId !== scrubStart.id) return
+  const value = e.type === 'pointerup' ? railPosition(e) : p
+  const dragging = scrubStart.dragging
+  const snap = dragging ? 0.078 : clamp((10 * LAST) / scrubStart.width, 0.078, 0.27)
   scrubStart = null
   movingSlider = false
-  if (scale && Math.abs(value - Math.round(value)) > 0.078) {
+  if (scale && Math.abs(value - Math.round(value)) > snap) {
     go(value, { instant: dragging, duration: 460 })
     return
   }
   go(Math.round(value), { duration: dragging ? 425 : undefined })
 }
 slider.addEventListener('pointerup', releaseSlider)
+slider.addEventListener('pointercancel', releaseSlider)
 slider.addEventListener('lostpointercapture', releaseSlider)
 
 function spread() {

@@ -58,4 +58,6 @@ CHROMIUM=/usr/bin/chromium npm run check:browser
 
 Set `CHROMIUM` to your installed Chrome or Chromium executable. If the variable is absent the scripts try the Linux system Chromium and then Playwright's browser. The suite also runs axe-core against the Earth, ruler, mobile and information views. Browser checks save screenshots under `.render/screens/`. Individual groups can run separately, for example `node tools/check-site.mjs flow touch media`.
 
+Run `node tools/check-site.mjs tour` to watch the whole measured journey in real time and verify every stop. For a second browser engine, install Playwright WebKit with `npx playwright install webkit` and run `npm run check:webkit`. That suite checks the timeline, accessible controls and fallback layouts in WebKit.
+
 The repository includes all player assets. Full-resolution capture frames and the separate 60 fps social export stay outside Git.
