@@ -12,17 +12,15 @@
     <meta property="og:type" content="website" />
     <meta
       property="og:description"
-      content="Zoom from Cape Canaveral to the edge of the observable universe, one landmark at a time."
+      content="Follow Voyager 1 from Earth to the edge of the observable universe in one continuous zoom."
     />
-    <meta
-      property="og:image"
-      content="https://cole-dexter.github.io/voyager/assets/share.jpg"
-    />
+    <meta property="og:image" content="https://cole-dexter.github.io/voyager/assets/share.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Voyager 1 above the blue limb of Earth" />
     <meta name="twitter:card" content="summary_large_image" />
     <title>Voyager — A Journey of Scale</title>
+    <link rel="canonical" href="https://cole-dexter.github.io/voyager/" />
     <link rel="icon" type="image/svg+xml" href="assets/mark.svg" />
     <link rel="preload" as="font" href="assets/fonts/inter.woff2" type="font/woff2" crossorigin />
     <link rel="preload" as="font" href="assets/fonts/mono.woff2" type="font/woff2" crossorigin />
@@ -50,6 +48,11 @@
       </section>
     </noscript>
     <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="film-icon" viewBox="0 0 24 24">
+        <rect x="2.5" y="4" width="19" height="16" rx="2" />
+        <path d="M7.5 4v16M16.5 4v16M3 9.5h4.5m-4.5 5h4.5m9-5H21m-4.5 5H21M7.5 12h9" />
+      </symbol>
+      <symbol id="chevron" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></symbol>
       <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></symbol>
       <symbol id="minus" viewBox="0 0 24 24"><path d="M4 12h16" /></symbol>
       <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19" /></symbol>
@@ -122,7 +125,7 @@
         </button>
         <nav aria-label="View options">
           <button id="mode" aria-pressed="false">
-            <svg><use href="#measure" /></svg><span>True scale</span>
+            <svg><use href="#planet" /></svg><span>Close-ups</span>
           </button>
           <span class="split"></span>
           <button
@@ -157,9 +160,14 @@
             farther.
           </p>
         </article>
-        <button id="watch" aria-haspopup="dialog">
-          <svg><use href="#play" /></svg><span>Watch film</span><span class="runtime">0:36</span>
-        </button>
+        <div class="actions">
+          <button id="tour" title="Play the 90-second journey">
+            <svg><use href="#play" /></svg><span>Take the journey</span>
+          </button>
+          <button id="watch" aria-haspopup="dialog" title="Watch the 36-second film">
+            <svg><use href="#film-icon" /></svg><span>Watch film</span>
+          </button>
+        </div>
       </div>
 
       <button id="probe-tag" class="pin" title="Jump to Voyager 1" aria-label="Jump to Voyager 1" hidden>
@@ -179,21 +187,86 @@
           <svg><use href="#minus" /></svg>
         </button>
       </aside>
-      <button id="tour" hidden aria-pressed="false">
-        <svg><use href="#play" /></svg><span>Auto zoom</span>
-      </button>
+      <div id="cinematic" hidden>
+        <p id="caption"></p>
+        <button id="pause-tour" title="Pause journey">
+          <span class="sr-only">Pause journey </span> <svg><use href="#pause" /></svg
+          ><span id="elapsed">0:00</span><span class="remaining"> / 1:30</span>
+        </button>
+      </div>
       <footer>
-        <div id="guide">
-          <span
-            ><svg><use href="#mouse" /></svg>Scroll to zoom</span
-          >
-          <span class="rotate-guide"
-            ><svg><use href="#hand" /></svg>Drag to rotate</span
-          >
-          <span class="touch-guide">Swipe or pinch to zoom</span>
+        <div class="instruments">
+          <div id="meter">
+            <button id="readout" aria-expanded="false" aria-controls="quantities" title="Compare distances">
+              <svg><use href="#measure" /></svg>
+              <span>1 px ≈ <b id="pixel">22 km</b></span>
+              <svg class="chevron"><use href="#chevron" /></svg>
+            </button>
+            <section id="quantities" aria-label="Live measurements" hidden>
+              <h2>At this scale</h2>
+              <dl>
+                <div>
+                  <dt>Width of this view</dt>
+                  <dd id="extent"></dd>
+                </div>
+                <div>
+                  <dt>Light crosses it in</dt>
+                  <dd id="light-crossing"></dd>
+                </div>
+                <div>
+                  <dt>Earths side by side</dt>
+                  <dd id="earth-count"></dd>
+                </div>
+                <div>
+                  <dt>Voyager traverses 1 px in</dt>
+                  <dd id="one-pixel"></dd>
+                </div>
+                <div>
+                  <dt>Zoom from Earth</dt>
+                  <dd id="zoom-factor"></dd>
+                </div>
+              </dl>
+              <p>
+                Times assume Voyager 1 travels at 17 km/s and space stays fixed. Cosmic expansion changes
+                actual travel times.
+              </p>
+              <div class="measure-actions">
+                <button id="compare" title="Compare distances on a linear ruler">
+                  <svg><use href="#measure" /></svg>Open ruler
+                </button>
+                <button id="copy-link" title="Copy a link to this view">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M10 13.5a4 4 0 0 0 5.6 0l4.2-4.2a4 4 0 0 0-5.6-5.6l-2.6 2.6M14 10.5a4 4 0 0 0-5.6 0l-4.2 4.2a4 4 0 0 0 5.6 5.6l2.6-2.6"
+                    />
+                  </svg>
+                  <span>Copy link</span>
+                </button>
+              </div>
+              <input id="share-url" aria-label="Link to this view" type="text" hidden readonly />
+            </section>
+          </div>
+          <div id="guide">
+            <span
+              ><svg><use href="#mouse" /></svg>Scroll to zoom</span
+            >
+            <span class="rotate-guide"
+              ><svg><use href="#hand" /></svg>Drag to rotate</span
+            >
+            <span class="touch-guide">Swipe or pinch to zoom</span>
+          </div>
+          <button id="labels" aria-pressed="true" title="Show or hide map labels">
+            <svg viewBox="0 0 24 24">
+              <circle cx="6" cy="17" r="2.5" />
+              <path d="M7.7 15.3 14 9h7M14 5h7" />
+            </svg>
+            <span>Labels on</span>
+          </button>
         </div>
         <div class="ruler" role="group" aria-label="Zoom to a landmark">
           <div id="ticks" aria-hidden="true"></div>
+          <div id="waypoints" aria-hidden="true"></div>
+          <span id="landmark-hint" aria-hidden="true" hidden></span>
           <div class="rail" aria-hidden="true"><div id="progress"></div></div>
           <div id="cursor" aria-hidden="true"></div>
           <div id="landmarks"></div>
@@ -225,6 +298,10 @@
           <source src="assets/voyager.mp4" type="video/mp4" />
           <track kind="captions" label="English" src="assets/captions.vtt" srclang="en" />
         </video>
+        <div class="film-options" role="group" aria-label="Choose a film">
+          <button aria-pressed="true" id="zoom-film">The zoom</button>
+          <button aria-pressed="false" id="flybys-film">Flybys</button>
+        </div>
         <p id="film-status" role="status" hidden>
           This browser couldn’t play the film.
           <a href="assets/voyager.mp4" download="Voyager-1.mp4">Download the MP4</a>
@@ -256,26 +333,61 @@
         <p id="entry-text"></p>
         <h3>Using the explorer</h3>
         <p id="instructions">
-          Scroll or pinch to change scale. Drag a scene to rotate it. Double-click or double-tap to reset
-          the angle. Select a landmark, drag the timeline or press the arrow keys to travel. Home and End
-          take you to either limit.
+          Scroll, swipe or pinch to change scale. Drag horizontally to rotate. Double-click or double-tap to
+          reset the angle. Select a gold tick, drag the timeline or press the arrow keys to move between
+          landmarks. Home and End take you to either limit. Hold + or − for continuous zoom.
         </p>
         <p>
-          Close-ups show each subject enlarged. The gold arc on Earth illustrates Voyager’s departure.
-          Choose <b>True scale</b> to compare lengths along one ruler, then <b>Auto zoom</b> for a
-          continuous trip outward. Positions show distances from Earth, with directions collapsed onto a
-          line. Small dots keep objects visible when their true sizes would disappear. The moving pulse
-          illustrates a signal at a compressed time scale.
+          Press <b>Take the journey</b> for a 90-second flight. Scroll, touch the map or press Space to
+          pause. Choose <b>Resume journey</b> to continue from wherever you are. Use <b>Close-ups</b> to
+          inspect eleven landmarks, including the spacecraft, Jupiter and Saturn.
+          <b>Back to map</b> restores the previous position.
         </p>
         <p>
-          Each interval on the timeline covers a different ratio. Within an interval, equal steps multiply
-          the distance by equal amounts. One astronomical unit (AU) is about the average distance from Earth
-          to the Sun. A light-year (ly) is the distance light travels in one year, about 9.46 trillion km.
+          The blue point tracks Earth and the gold point tracks Voyager 1. They share a marker once they are
+          less than one screen pixel apart. Open the pixel readout for travel times, a linear ruler and a
+          link to your view.
+        </p>
+        <h3>Reading the map</h3>
+        <p>
+          Each equal step along the timeline multiplies the viewing scale by the same amount. Small symbols
+          and halos preserve visibility. The launch arc, lighting and radio pulses illustrate motion at
+          compressed times. Close-ups enlarge individual objects.
+        </p>
+        <p>
+          The gold and dashed paths trace Voyager 1 and 2. The projection combines launch-era orbits with
+          flybys from different dates, so only the Earth–Voyager 1 separation is tied to today's estimated
+          spacecraft range. The Moon, Proxima and Andromeda are placed at their stated distances with
+          illustrative directions. Other lengths may be shortened by projection.
+        </p>
+        <p>
+          The heliosphere and gas shells are illustrations. The nearest star field uses Gaia measurements.
+          The more distant stars, galaxy clusters, lensing and cosmic web illustrate structure at each
+          scale. The horizon marks the observable region. How far the universe continues is unknown.
+        </p>
+        <p>
+          One astronomical unit (AU) is about the average distance from Earth to the Sun. A light-year (ly)
+          is the distance light travels in one year, about 9.46 trillion km.
         </p>
         <h3>How far is Voyager 1?</h3>
         <p id="signal"></p>
         <details>
-          <summary>Film transcript</summary>
+          <summary>The zoom · Film transcript</summary>
+          <p>
+            How far is Voyager 1? It left Earth in 1977. Past Jupiter. Past Saturn. December 15, 2026. 25.95
+            billion km from Earth. Its signal takes over 24 hours to get home.
+          </p>
+          <p>
+            Now watch the gap. 49 years of travel. Less than a pixel. The nearest star beyond the Sun is
+            1,550 times farther.
+          </p>
+          <p>
+            Shrink our galaxy to Earth’s size. Voyager would be 35 cm from home. The observable universe is
+            93 billion light-years across. That’s 34 trillion times the distance to Voyager.
+          </p>
+        </details>
+        <details>
+          <summary>Flybys · Film transcript</summary>
           <p>
             How far is Voyager 1? It left Earth in 1977, flew past Jupiter in March 1979 and Saturn in
             November 1980. In December 2026, it’s 25.95 billion km from Earth. A signal takes over 24 hours

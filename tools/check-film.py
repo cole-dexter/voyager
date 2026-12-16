@@ -6,14 +6,16 @@ python3 tools/check-film.py .render/Voyager-1.mp4 dist/assets/voyager.mp4
 import json
 import re
 import subprocess
-import sys
+from argparse import ArgumentParser
 from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
 
 
-def analyse(file, fps):
+def analyse(file, fps, tour=False):
+    duration = 90 if tour else 36
+    width, height = (1920, 1080) if tour else (1080, 1920)
     print(file, flush=True)
     meta = json.loads(
         subprocess.check_output(
@@ -24,16 +26,19 @@ def analyse(file, fps):
     v, a = streams["video"], streams["audio"]
     assert v["codec_name"] == "h264" and v["pix_fmt"] == "yuv420p"
     assert v["color_space"] == v["color_transfer"] == v["color_primaries"] == "bt709"
-    assert (v["width"], v["height"]) == (1080, 1920)
+    assert (v["width"], v["height"]) == (width, height)
     assert Fraction(v["avg_frame_rate"]) == fps
     assert a["codec_name"] == "aac" and a["channels"] == 2 and a["sample_rate"] == "48000"
     assert "CC BY 4.0" in meta["format"]["tags"]["comment"]
-    assert all(abs(float(s["duration"]) - 36) < 0.001 for s in [a, v])
+    assert all(abs(float(s["duration"]) - duration) < 0.001 for s in [a, v])
     assert all(abs(float(s["start_time"])) < 0.001 for s in [a, v])
+    if tour:
+        assert streams["subtitle"]["codec_name"] == "mov_text"
+        assert streams["subtitle"]["tags"]["language"] == "eng"
     with open(file, "rb") as movie:
         head = movie.read(2**20)
     assert 0 < head.find(b"moov") < head.find(b"mdat"), "Move metadata before the video data"
-    if fps == 30:
+    if fps == 30 and not tour:
         assert Path(file).stat().st_size < 24 * 1024**2, "Player copy exceeds its asset budget"
 
     # Use ffmpeg's error exit to catch damaged slices, then measure luma over
@@ -48,27 +53,32 @@ def analyse(file, fps):
             file,
             "-an",
             "-vf",
-            "scale=108:192:flags=area,format=gray",
+            f"scale={width//10}:{height//10}:flags=area,format=gray",
             "-f",
             "rawvideo",
             "-",
         ]
     )
-    frames = np.frombuffer(pixels, dtype="uint8").reshape(-1, 192, 108)
-    assert len(frames) == fps * 36 == int(v["nb_frames"])
+    frames = np.frombuffer(pixels, dtype="uint8").reshape(-1, height//10, width//10)
+    assert len(frames) == fps * duration == int(v["nb_frames"])
     highlights = frames.max(axis=(1, 2))
     assert highlights.min() > 35, f"Possible blank frame at {highlights.argmin() / fps:.3f} s"
     diff = np.array(
         [np.mean(np.abs(frame.astype("i2") - frames[i - 1])) for i, frame in enumerate(frames)]
     )
-    assert diff[0] < 7, f"Loop discontinuity {diff[0]:.2f}"
+    if tour:
+        # The widescreen version ends on the horizon, without looping.
+        diff[0] = 0
+    else:
+        assert diff[0] < 7, f"Loop discontinuity {diff[0]:.2f}"
     # A single unrelated frame would look different to *both* of its neighbors
     # despite their strong similarity to each other.
     for ix in np.flatnonzero((diff > 8) & (np.roll(diff, -1) > 8)):
         sides = np.abs(frames[ix - 1].astype("i2") - frames[(ix + 1) % len(frames)]).mean()
         assert sides > 3, f"Possible flash at {ix / fps:.3f} s"
     print(f"  {len(frames)} frames at {fps} fps, {Path(file).stat().st_size / 1e6:.2f} MB")
-    print(f"  Cut to first frame {diff[0]:.2f}/255 mean difference")
+    if not tour:
+        print(f"  Cut to first frame {diff[0]:.2f}/255 mean difference")
     print(f"  Fastest change {diff.max():.2f}/255 at {np.argmax(diff) / fps:.3f} s")
 
     stats = subprocess.run(
@@ -97,6 +107,18 @@ def analyse(file, fps):
 
 
 if __name__ == "__main__":
-    targets = sys.argv[1:] or [".render/Voyager-1.mp4", "dist/assets/voyager.mp4"]
-    for file in targets:
-        analyse(file, 30 if Path(file).name == "voyager.mp4" else 60)
+    parser = ArgumentParser()
+    parser.add_argument("--tour", action="store_true", help="Verify the 90-second presentation")
+    parser.add_argument("--web", action="store_true", help="Verify only a 30 fps vertical copy")
+    parser.add_argument("files", nargs="*")
+    args = parser.parse_args()
+    if args.tour:
+        for file in args.files or [".render/Voyager-Journey.mp4"]:
+            analyse(file, 30, tour=True)
+    elif args.web:
+        for file in args.files or ["dist/assets/voyager.mp4"]:
+            analyse(file, 30)
+    else:
+        for i, file in enumerate(args.files or [".render/Voyager-1.mp4", "dist/assets/voyager.mp4"]):
+            web = i > 0 or Path(file).name in {"voyager.mp4", "flybys.mp4"}
+            analyse(file, 30 if web else 60)

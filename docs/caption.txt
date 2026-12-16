@@ -1,7 +1,9 @@
-If the Milky Way were the size of Earth, the farthest thing humans have ever built would be just 35 cm from home.
+Imagine shrinking the Milky Way to the size of Earth. After 49 years in space, Voyager 1 would be just 35 cm from home.
 
-In real space, a radio signal from Voyager 1 takes over a day to reach us. Keep zooming out. ✨
+Watch the gold dot. At 17 seconds, the whole trip fits inside one pixel.
+
+Take the controls at https://cole-dexter.github.io/voyager/
 
 #Voyager1 #Space #Astronomy
 
-Distances are estimates for December 15, 2026. Mission data and range from NASA and JPL Horizons. Spacecraft and sky by NASA, NASA SVS and LRO/ASU. Galaxy imagery by NASA/JPL-Caltech, R. Hurt (SSC/Caltech) and GALEX. Planet textures adapted from Solar System Scope (https://www.solarsystemscope.com/textures/) under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Original animation and music for Voyager.
+Distance estimated for December 15, 2026 using NASA JPL Horizons. Nearby star data from ESA Gaia and DPAC. Spacecraft and sky by NASA, NASA SVS and LRO/ASU. Galaxy imagery by NASA/JPL-Caltech, R. Hurt (SSC/Caltech) and GALEX. Planet textures adapted from Solar System Scope (https://www.solarsystemscope.com/textures/) under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Original animation and music for Voyager.

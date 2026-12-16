@@ -23,7 +23,7 @@ try {
   })
   for (const key of process.argv.length > 2
     ? process.argv.slice(2).map(Number)
-    : [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
+    : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     const file = '.render/posters/' + key + '.png'
     await writeFrame(
       page,

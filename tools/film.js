@@ -11,6 +11,8 @@ import {
   GALAXY,
   voyager,
 } from '../dist/app/scales.js'
+import { prepareZoom } from './zoom-film.js'
+import { prepareTour } from './tour-film.js'
 import { geoPoint } from '../dist/app/measure.js'
 const v = voyager(FILM_DATE)
 const km = (v.km / 1e9).toFixed(2)
@@ -32,7 +34,7 @@ function curve(keys, t) {
 }
 export const filmLength = 36
 
-export async function prepareFilm(scene) {
+export async function prepareFilm(scene, { flybys = false, tour = false } = {}) {
   await Promise.all(
     [
       ['Inter', 'inter', '300 800'],
@@ -43,6 +45,7 @@ export async function prepareFilm(scene) {
       document.fonts.add(await f.load())
     })
   )
+  if (tour) return prepareTour(scene)
   const output = document.createElement('canvas')
   output.width = scene.canvas.width
   output.height = scene.canvas.height
@@ -459,6 +462,8 @@ export async function prepareFilm(scene) {
     dot(x, y, 6, gold, 17)
     ctx.restore()
   }
+  if (!flybys)
+    return prepareZoom({ scene, output, ctx, s, bg, subject, gradient, line, dot, caption, bright, label })
   return function frame(t) {
     const path = curve(
       [

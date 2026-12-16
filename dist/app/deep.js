@@ -189,6 +189,7 @@ export class Deep {
   async load() {
     const gl = this.scene.gl
     const response = await fetch(new URL('../assets/models/cosmos.bin', import.meta.url))
+    if (!response.ok) throw new Error('Cosmic web data unavailable')
     const coords = new Uint16Array(await response.arrayBuffer())
     this.count = coords.length / 3
     this.webVAO = gl.createVertexArray()
@@ -229,7 +230,10 @@ export class Deep {
       )
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
       gl.bindVertexArray(this.galaxyVAO)
-      this.dust({ frame, center: [x, y], r, pixel, model, m31, alpha }, { plate })
+      this.dust(
+        { frame, center: [x, y], r, pixel, model, m31, alpha: alpha * clamp((r / 145) ** 2) },
+        { plate }
+      )
       gl.drawArrays(gl.POINTS, 0, this.galaxyCount)
       gl.bindVertexArray(null)
       this.scene.glow(x, y, 0.74 * r, [1, 0.78, 0.48], alpha * 0.2, 0.06)

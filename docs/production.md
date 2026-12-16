@@ -1,12 +1,14 @@
-# Reproduce the film
+# Reproduce the films
 
-The [web player](../dist/assets/voyager.mp4) is checked in. Rebuilding the film is optional. The renderer reads the same [scene](../dist/app/scene.js), planet lighting, NASA model, galaxy renderer, particle field and distance functions as the website. The shots and typography in [film.js](../tools/film.js) are directed for a vertical screen. Camera position and signal graphics are functions of elapsed time, independent of playback speed.
+The site includes the [continuous zoom](../dist/assets/voyager.mp4) and the [original flybys](../dist/assets/flybys.mp4). Rebuilding either is optional. The vertical zoom uses the same [camera](../dist/app/camera.js), [scene](../dist/app/scene.js), [map](../dist/app/chart.js), [star field](../dist/app/field.js), ephemeris, model and lighting as the site.
+
+[zoom-film.js](../tools/zoom-film.js) retimes the pullback to 36 seconds, frames it for portrait screens and adds titles. At about 17 seconds the gap between the two markers drops below one output pixel. The last 0.47 seconds blend back to the opening Earth for looping. [film.js](../tools/film.js) supplies shared typography, compositing and the original flyby sequence. Rendering samples the camera at explicit times, independent of the speed of the machine.
 
 ## Requirements
 
 Use Node.js 20+, Python 3.11+, Bash, FFmpeg with libx264, AAC and libmp3lame, and Chromium or Chrome with WebGL 2. These instructions assume a Unix-like system. Set the `CHROMIUM` environment variable if the executable is outside the standard Linux path. The capture uses Chromium's software WebGL to keep renders reproducible without a desktop GPU.
 
-Run from the project root. Allow roughly 10 GB of free space for lossless frames and exports. Processing time depends on the CPU.
+Run from the project root. Allow at least 12 GB of free space per edition for lossless frames and exports. Processing time depends on the CPU.
 
 ```sh
 npm ci
@@ -28,7 +30,7 @@ The frame at 36 seconds matches the opening shot. The export ends one frame earl
 
 ## Render and encode
 
-After setup, `npm run film` runs the complete sequence below.
+After setup, `npm run film` runs the complete sequence below for the zoom. Each edition needs its own frame directory. Move any frames from an earlier project version before using resume.
 
 ```sh
 python3 tools/score.py
@@ -39,7 +41,7 @@ python3 tools/check-film.py
 python3 tools/posting-kit.py
 ```
 
-The score writes a 36-second soundtrack and an independent 72-second explorer loop at 48 kHz. The export applies a linear gain trim for a target near −14 LUFS integrated. The arrangement leaves room for the radio pulses around the one-day light-time comparison.
+The score writes a 36-second soundtrack and an independent 72-second explorer loop at 48 kHz. In the explorer, [sound.js](../dist/app/sound.js) layers stereo harmonics and a radio motif over that loop as the camera travels. The export applies a linear gain trim for a target near −14 LUFS integrated. The arrangement leaves room for the radio pulses around the one-day light-time comparison.
 
 The lossless sequence runs from `f00000.png` through `f02159.png` in `.render/frames/`. Resume skips existing frames. Use a fresh frame directory after changing the artwork or timing. To regenerate a range, omit `--resume` and specify `--start` and `--end`.
 
@@ -54,6 +56,32 @@ Run `bash tools/export-film.sh social` or `bash tools/export-film.sh web` to enc
 
 The player version reads every other lossless frame directly. Both copies put metadata ahead of media for progressive playback. The movie carries its text visually. The accompanying caption files add a readable timed track, including audio cues. Keep the attribution in [the sample post](caption.txt) with redistributed footage.
 
+## Original flyby edition
+
+To reproduce the original camera moves separately, use the same score and an independent folder. The following commands leave the main zoom exports intact.
+
+```sh
+node tools/render.mjs --flybys --folder .render/flyby-frames --png --fps 60 --resume
+FRAMES=.render/flyby-frames MASTER=.render/Flybys.mp4 PLAYER=.render/Flybys-web.mp4 bash tools/export-film.sh
+python3 tools/check-film.py .render/Flybys.mp4 .render/Flybys-web.mp4
+```
+
+The companion track and cover live at `dist/assets/flybys.vtt` and `dist/assets/flybys.jpg`.
+
+## Widescreen journey
+
+The optional 90-second edition follows the site's tour at 1920 × 1080. Its reference distance and screen-pixel crossing match a desktop window of that size. [tour-film.js](../tools/tour-film.js) adds a spacecraft pass at the opening, physical measurements and a progress line. The final frame stays on the horizon. A dedicated [90-second arrangement](../tools/tour-score.py) of the same theme uses the instruments from the social film. Allow another 12 GB for the second lossless sequence.
+
+```sh
+node tools/render.mjs --tour --width 960 --folder .render/wide-proof 0 2 9 24 35 48.6 51 67 82 90
+python3 tools/tour-score.py
+node tools/render.mjs --tour --fps 30 --png --resume
+bash tools/export-film.sh tour
+python3 tools/check-film.py --tour
+```
+
+After setup, `npm run film:tour` runs the production steps in that sequence. The exporter samples the visible words at the master frame rate to make `.render/journey.vtt`, then embeds a selectable English caption track in `.render/Voyager-Journey.mp4`. The extra master stays outside the site's downloads. Use the [journey link](https://cole-dexter.github.io/voyager/#journey) to play the interactive version. With reduced motion enabled, use the play button to start.
+
 ## Verification
 
 `python3 tools/check-film.py` checks the codec, duration, frame rate, color metadata, fast start and attribution. It decodes every frame, checks for blanks, measures the loop transition, flags isolated discontinuities, and verifies loudness and true peak. `npm run check:browser` tests the actual player, captions, seek behavior and a SHA-256 comparison of the linked MP4 with the checkout.
@@ -61,10 +89,13 @@ The player version reads every other lossless frame directly. Both copies put me
 ## Optional asset refreshes
 
 * `python3 tools/ephemeris.py` fetches the Voyager range table from NASA JPL. Rerun the numerical tests if Horizons has issued predictions for a newer trajectory. The film and copy use an explicit reference date.
+* `python3 tools/tracks.py` samples both spacecraft's heliocentric trajectories from JPL Horizons and writes `dist/app/tracks.js`. `python3 tools/stars.py` queries Gaia DR3 and writes the binary nearby field. Both cache their source data under `.render/data/`.
+* `python3 tools/clouds.py` integrates the illustrated gas shells and dust into WebP layers using NumPy, SciPy and Pillow.
 * `python3 tools/web.py` uses a C++17 compiler, NumPy and SciPy to evolve 216³ particles on a periodic mesh. Cloud-in-cell mass deposition, FFT gravity and 31 integration steps produce a deterministic set of 620,000 sample positions in `cosmos.bin`. The simulated pattern illustrates clustering. Individual points have no direct correspondence with observed galaxies.
+* `python3 tools/filaments.py` reads the matter simulation and projects three levels of detail for the distant field.
 * `sh tools/texture-sizes.sh` produces lower-memory variants of the large textures with ImageMagick 7.
 * `node tools/posters.mjs` captures transparent fallback WebP portraits using Chromium and ImageMagick 7. Optional integer arguments select specific landmarks.
 * `node tools/card.mjs` renders the wide sharing card. For the vertical cover use the opening frame, for example `magick .render/frames/f00000.png -strip -sampling-factor 4:4:4 -quality 94 dist/assets/cover.jpg`.
 * `node tools/stills.mjs 0 3 5 8` creates UI-free screenshots of selected close-ups. Set `SIZE=1920x1080` to change their dimensions.
 
-All texture maps and model files needed to run or render are included in the repository. The [source notes](sources.md) document their provenance. If hosting on another domain, change the absolute Open Graph image URL in [index.html](../dist/index.html).
+All texture maps and model files needed to run or render are included in the repository. The [source notes](sources.md) document their provenance. If hosting on another domain, change the canonical link and absolute Open Graph image URL in [index.html](../dist/index.html).

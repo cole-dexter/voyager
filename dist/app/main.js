@@ -1,9 +1,20 @@
+import { Harmonics } from './sound.js'
 import { Scene, layout, portrait } from './scene.js'
 import { launchArc, drawRuler } from './measure.js'
-import { LAST, clamp, mix, smooth, landmarks, lightTime, voyager, spanAt, formatSpan } from './scales.js'
+import { clamp, smooth, lightTime, voyager, spanAt, progressAt, formatSpan } from './scales.js'
 import { credits } from './sources.js'
+import { journey, chapterAt, LIMIT, logSpan, spanKm, readings, tourPath, tourCaption } from './journey.js'
+import { Transport } from './transport.js'
+import { Field, billboard } from './field.js'
+import { camera, dist } from './camera.js'
+import { Backdrop } from './backdrop.js'
+import { chart } from './chart.js'
 
 const byId = (id) => document.getElementById(id)
+const setText = (id, value) => {
+  const node = byId(id)
+  if (node.textContent !== value) node.textContent = value
+}
 const app = byId('app'),
   root = byId('viewport'),
   sky = byId('sky'),
@@ -12,446 +23,611 @@ const ctx = marks.getContext('2d'),
   story = byId('story'),
   pin = byId('probe-tag')
 const ruler = document.querySelector('.ruler'),
-  slider = byId('slider'),
-  poster = byId('posters')
+  slider = byId('slider')
 const film = byId('film'),
   movie = film.querySelector('video'),
   details = byId('details')
-const controlsCopy = byId('instructions').textContent
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-let stops = landmarks()
-let scale = false,
-  p = 0,
-  target = 0,
-  selected = -1,
-  transition = null
-let spin = [0, 0],
-  drift = [0, 0],
-  driftGoal = [0, 0]
+const field = new Field(),
+  back = new Backdrop(field, invalidate)
+let route = journey(),
+  stops = route.stops
+const flight = new Transport(route)
+const minZoom = flight.minimum
+const saturnZ = route.items.find((s) => s.id === 'saturn').z
+let view = 'map',
+  lastMap = null,
+  item,
+  currentAnchor = -1
+let scene,
+  mode = 'loading',
+  loaded = false,
+  seconds = 0
+let orbit = [0, 0],
+  closeOrbit = [0, 0],
+  labels = true,
+  targets = []
 let w = 0,
   h = 0,
   dpr = 1,
   renderRatio = 1,
-  trackWidth = 0
-let scene,
-  mode = 'loading',
-  seconds = 0,
-  dirty = true,
-  loaded = false
-let previous = 0,
-  lastPaint = 0,
+  previous = null,
   raf,
-  settleTimer,
-  lastRefresh = 0
-const pointers = new Map()
+  dirty = true
+let lastRefresh = 0,
+  lastPaint = -1000,
+  lastURL = 0,
+  forceUI = true
 let gesture = null,
-  lastTap = null,
-  movingSlider = false,
-  scrubStart = null,
-  tour = null
-let motionP = p,
-  velocity = 0,
-  lastTransition = 0
-
-const playZoom = byId('tour')
-function displayTour() {
-  const label = tour ? 'Pause zoom' : p >= LAST ? 'Replay zoom' : 'Auto zoom'
-  playZoom.hidden = !scale
-  playZoom.setAttribute('aria-pressed', String(!!tour))
-  playZoom.querySelector('span').textContent = label
-  playZoom.querySelector('use').setAttribute('href', tour ? '#pause' : '#play')
+  scrub = null,
+  hold = null,
+  lastTap = null
+const pointers = new Map()
+const play = byId('tour'),
+  pause = byId('pause-tour'),
+  meter = byId('readout'),
+  panel = byId('quantities')
+const formatClock = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0')
+const closest = (items, z) => items.reduce((a, b) => (Math.abs(z - b.z) < Math.abs(z - a.z) ? b : a))
+const nearestAnchor = (z) => closest(route.anchors, z)
+const nearestPortrait = (z) => closest(route.portraits, z)
+const fmtMetric = (s) => s.value ?? s.metric + ' ' + s.unit
+const railZ = (z) => clamp(z / LIMIT)
+const stepList = () => (view === 'map' ? route.items : view === 'close' ? route.portraits : route.anchors)
+function limit() {
+  flight.minimum = view === 'scale' ? 0 : minZoom
 }
-function pauseTour() {
-  if (!tour) return
-  tour = null
-  target = p
-  displayTour()
-}
-function advanceTour(dt) {
-  // Stop at each measured landmark, then multiply the span continuously.
-  tour.elapsed += dt
-  const u = clamp((tour.elapsed - tour.hold) / tour.duration)
-  p = target = mix(tour.from, tour.to, smooth(0, 1, u))
-  if (u >= 1) {
-    if (p >= LAST) {
-      pauseTour()
-    } else {
-      tour = { from: p, to: p + 1, elapsed: 0, hold: 1.6, duration: 4.6 }
+function useURL() {
+  const [hash, angle] = location.hash.slice(1).split('@')
+  const [prefix, suffix] = hash.split('/')
+  view = prefix === 'scale' ? 'scale' : prefix === 'close' ? 'close' : 'map'
+  const key = suffix ?? prefix
+  let z = route.items.find((s) => s.id === key)?.z ?? 0
+  // Keep links from the original linear ruler usable.
+  if (view === 'scale' && /^\d(\.\d+)?$/.test(key)) z = logSpan(spanAt(stops, +key))
+  if (prefix === 'zoom' && /^-?\d+(\.\d+)?$/.test(key)) z = clamp(+key, minZoom, LIMIT)
+  if (view === 'close') z = nearestPortrait(z).z
+  orbit = closeOrbit = [0, 0]
+  if (angle && view !== 'scale') {
+    const [yaw, pitch] = angle.split(',').map(Number)
+    if (Number.isFinite(yaw) && Number.isFinite(pitch)) {
+      const restored = [yaw % (2 * Math.PI), clamp(pitch, -1.19, 1.19)]
+      if (view === 'close') closeOrbit = restored
+      else orbit = restored
     }
   }
-  updateStory()
-  if (u >= 1) recordLocation()
-  dirty = true
+  lastMap = null
+  limit()
+  flight.place(z)
+  flight.cinema = 0
 }
-playZoom.onclick = () => {
-  clearTimeout(settleTimer)
-  transition = null
-  if (tour) {
-    pauseTour()
-    recordLocation()
-    return
-  }
-  if (p >= LAST - 0.0001) go(0, { instant: true })
-  const to = Math.floor(p) + 1
-  tour = { from: p, to, elapsed: 0, hold: p % 1 === 0 ? 0.82 : 0, duration: Math.max(0.6, 4.6 * (to - p)) }
-  displayTour()
+useURL()
+// Store the settled angle at the same precision as a shared pose so a
+// re-opened view uses exactly the same projection and texture sampling.
+function stablePose([yaw, pitch]) {
+  return [+(yaw % (Math.PI * 2)).toFixed(6), +pitch.toFixed(6)]
+}
+function updateURL(announce = true) {
+  const { z } = flight
+  const stop = stepList().find((s) => Math.abs(z - s.z) < 0.000008)
+  const prefix = view === 'map' ? '' : view + '/'
+  const locationKey = stop
+    ? prefix + stop.id
+    : view === 'scale'
+      ? prefix + +progressAt(stops, spanKm(z)).toFixed(7)
+      : view === 'close'
+        ? 'close/' + nearestPortrait(z).id
+        : 'zoom/' + +z.toFixed(7)
+  const [yaw, pitch] = stablePose(view === 'close' ? closeOrbit : orbit)
+  const pose = view !== 'scale' && (yaw || pitch) ? '@' + yaw + ',' + pitch : ''
+  const hash = locationKey === 'earth' && !pose ? '' : '#' + locationKey + pose
+  if (location.hash !== hash)
+    try {
+      history.replaceState(null, '', location.pathname + location.search + hash)
+    } catch {}
+  if (announce)
+    setText(
+      'announcement',
+      stop
+        ? stop.name + ', ' + fmtMetric(stop) + ' ' + stop.measure
+        : 'View spans ' + formatSpan(spanKm(z)) + ' at the reference scale.'
+    )
+  lastURL = performance.now()
+  return hash
+}
+function togglePanel(open) {
+  panel.hidden = !open
+  byId('share-url').hidden = true
+  app.classList.toggle('comparing', open)
+  meter.setAttribute('aria-expanded', String(open))
+  if (open) invalidate()
+}
+function paintMode() {
+  app.classList.toggle('map', view === 'map')
+  app.classList.toggle('scale', view === 'scale')
+  app.classList.toggle('closeup', view === 'close')
+  byId('distance').hidden = view !== 'scale'
+  const modeButton = byId('mode')
+  modeButton.setAttribute('aria-pressed', String(view !== 'map'))
+  modeButton.querySelector('span').textContent = view === 'map' ? 'Close-ups' : 'Back to map'
+  modeButton.querySelector('use').setAttribute('href', view === 'map' ? '#planet' : '#close')
+  modeButton.title = view === 'map' ? 'Inspect the nearest landmark' : 'Return to the continuous zoom'
+  togglePanel(false)
+  limit()
+  forceUI = true
   invalidate()
 }
-function selectLocation() {
-  const hash = location.hash.slice(1)
-  scale = hash.startsWith('scale/')
-  const key = scale ? hash.slice(6) : hash
-  if (scale && /^\d(?:\.\d+)?$/.test(key)) p = clamp(Number(key), 0, LAST)
-  else
-    p = Math.max(
-      0,
-      stops.findIndex((s) => s.id === key)
-    )
-  target = p
+function setView(next, index) {
+  if (flight.playing) endTour()
+  if (next === 'close') {
+    lastMap = flight.z
+    closeOrbit = [0, 0]
+    const portrait = index === 9 ? 'jupiter' : index === 10 ? 'saturn' : route.anchors[index]?.id
+    flight.place((route.portraits.find((s) => s.id === portrait) ?? nearestPortrait(flight.z)).z)
+  } else if (view === 'close' && lastMap != null) {
+    flight.place(lastMap)
+    lastMap = null
+  } else flight.place(Math.max(0, flight.z))
+  view = next
+  paintMode()
+  updateURL()
 }
-selectLocation()
-
-const buttons = stops.map((s, i) => {
+function endTour(focus = false, record = true) {
+  flight.stop()
+  app.classList.remove('touring')
+  byId('cinematic').hidden = true
+  forceUI = true
+  if (record) updateURL()
+  if (focus) play.focus({ preventScroll: true })
+  invalidate()
+}
+function currentCamera() {
+  return camera({ w, h, z: flight.z, time: seconds, orbit, cinema: flight.cinema, range: route.range })
+}
+function takeJourney() {
+  if (flight.playing) return endTour(true)
+  if (view !== 'map') setView('map')
+  if (flight.z < 0) flight.place(0)
+  togglePanel(false)
+  flight.play()
+  previous = null
+  app.classList.add('touring')
+  byId('cinematic').hidden = false
+  // Replay resets the scale immediately. Keep the slider, spoken description,
+  // caption and share URL in step before the next animation frame.
+  syncUI(currentCamera(), true)
+  updateURL(false)
+  pause.focus({ preventScroll: true })
+  invalidate()
+}
+function go(z, instant = false, seconds) {
+  if (flight.playing) endTour()
+  const near = view === 'close' && z >= 0 ? nearestPortrait(z).z : z
+  flight.travel(near, reduced.matches || instant, seconds)
+  if (!flight.move && !gesture && !scrub) updateURL()
+  invalidate()
+}
+function step(direction) {
+  const next = stepList().filter((s) => direction * (s.z - flight.goal) > 0.0001)
+  go(direction > 0 ? (next[0]?.z ?? LIMIT) : (next.at(-1)?.z ?? flight.minimum))
+}
+function zoomBy(delta) {
+  if (flight.playing) endTour()
+  if (view === 'close') setView('map')
+  flight.wheel(delta, reduced.matches)
+  if (!flight.move) updateURL()
+  invalidate()
+}
+play.onclick = takeJourney
+pause.onclick = () => endTour(true)
+pin.onclick = () => go(route.anchors[3].z)
+byId('mode').onclick = () => setView(view === 'map' ? 'close' : 'map')
+byId('home').onclick = () => {
+  if (view !== 'map') setView('map')
+  orbit = [0, 0]
+  go(0)
+}
+meter.onclick = () => togglePanel(panel.hidden)
+byId('compare').onclick = () => {
+  setView('scale')
+  byId('mode').focus({ preventScroll: true })
+}
+let copyTimer
+byId('copy-link').onclick = async () => {
+  const link = document.querySelector('link[rel=canonical]').href + updateURL(false)
+  const button = byId('copy-link').querySelector('span')
+  const fallback = byId('share-url')
+  try {
+    await navigator.clipboard.writeText(link)
+    button.textContent = 'Copied'
+    setText('announcement', 'Link to this view copied.')
+    clearTimeout(copyTimer)
+    copyTimer = setTimeout(() => (button.textContent = 'Copy link'), 2100)
+  } catch {
+    // A local file or an embedded browser may disallow the Clipboard API.
+    fallback.value = link
+    fallback.hidden = false
+    fallback.focus()
+    fallback.select()
+  }
+}
+byId('labels').onclick = () => {
+  labels = !labels
+  byId('labels').setAttribute('aria-pressed', String(labels))
+  byId('labels').querySelector('span').textContent = labels ? 'Labels on' : 'Labels off'
+  invalidate()
+}
+document.addEventListener('pointerdown', (e) => {
+  if (!panel.hidden && !byId('meter').contains(e.target)) togglePanel(false)
+})
+window.addEventListener('hashchange', () => {
+  if (flight.playing) endTour(false, false)
+  useURL()
+  paintMode()
+  openJourneyLink()
+})
+const buttons = route.anchors.map((s, i) => {
   const b = document.createElement('button')
   b.type = 'button'
   b.className = 'stop-button'
-  b.style.left = (i / LAST) * 100 + '%'
   b.innerHTML = '<i></i><span>' + s.label + '</span>'
   b.setAttribute('aria-label', 'Go to ' + s.name)
-  b.addEventListener('click', () => go(i))
+  b.onclick = () => go(route.anchors[i].z)
   byId('landmarks').append(b)
   return b
 })
-for (let i = 0; i <= 16 * LAST; i++) {
+slider.max = String(LIMIT)
+slider.step = 'any'
+for (let i = 0; i <= 160; i++) {
   const tick = document.createElement('b')
-  if (i % 16 === 0) tick.className = 'stop'
-  else if (i % 4 === 0) tick.className = 'major'
+  if (i % 8 === 0) tick.className = 'major'
   byId('ticks').append(tick)
 }
-
-function announce(i) {
-  const s = stops[i]
-  byId('announcement').textContent =
-    scale && !Number.isInteger(p)
-      ? 'Ruler span ' + formatSpan(spanAt(stops, p))
-      : s.name + ', ' + s.metric + ' ' + s.unit + ' ' + s.measure
+const hint = byId('landmark-hint')
+const ticks = route.items.map(() => {
+  const mark = document.createElement('i')
+  byId('waypoints').append(mark)
+  return mark
+})
+let railWidth = 0,
+  labelWidths = []
+function sizeRail() {
+  railWidth = ruler.clientWidth
+  ticks.forEach((mark, i) => {
+    const s = route.items[i]
+    mark.style.left = railZ(s.z) * 100 + '%'
+    mark.className = s.i != null ? 'anchor' : s.id === 'jupiter' || s.id === 'saturn' ? 'giant' : ''
+  })
+  buttons.forEach((b, i) => (b.style.left = railZ(route.anchors[i].z) * 100 + '%'))
+  labelWidths = buttons.map((b) => b.querySelector('span').getBoundingClientRect().width)
+  forceUI = true
 }
-const setText = (id, text) => {
-  const el = byId(id)
-  if (el.textContent !== text) el.textContent = text
+function railLabels(active) {
+  const extents = []
+  const order = new Set([active, 0, 8, 3, 5, 2, 4, 6, 7, 1])
+  const visible = new Set()
+  for (const i of order) {
+    const width = labelWidths[i] || 60
+    let left = railZ(route.anchors[i].z) * railWidth - width * 0.5
+    if (w <= 619 && i === 0) left = -6
+    if (w <= 619 && i === 8) left = railWidth + 6 - width
+    const right = left + width
+    const margin = w < 620 ? 12 : 7
+    if (extents.some(([a, b]) => a - margin < right && left < b + margin)) continue
+    if (w < 620 && i !== active && i !== 0 && i !== 8 && i !== 3) continue
+    extents.push([left, right])
+    visible.add(i)
+  }
+  buttons.forEach((b, j) => {
+    b.setAttribute('aria-current', String(j === active))
+    b.classList.toggle('hide-label', !visible.has(j))
+  })
 }
-function updateStory(force = false) {
-  const i = clamp(Math.round(p), 0, LAST)
-  if (selected !== i || force) {
-    selected = i
-    displayTour()
-    const s = stops[i]
-    byId('title').textContent = s.name
-    byId('region').textContent = s.tag
-    byId('copy').textContent = s.copy
-    story.dataset.length =
-      s.name.length > 12 ? 'long' : s.name.length > 9 ? 'wide' : s.name.length > 5 ? 'medium' : 'short'
+function syncUI(m, force = forceUI) {
+  const { z, goal, playing } = flight
+  const anchor = nearestAnchor(z)
+  const chapter = chapterAt(route.items, z)
+  const { item: current, opacity } = chapter
+  const next = view === 'map' ? current : view === 'close' ? nearestPortrait(z) : anchor
+  const isMoving = playing || flight.move || scrub || hold?.started || gesture?.action === 'zoom'
+  if (next !== item || force) {
+    item = next
+    if (view === 'map') byId('mode').title = 'Inspect ' + nearestPortrait(z).name
+    setText('title', item.name)
+    setText('region', item.tag)
+    setText('value', fmtMetric(item))
+    setText('measure-name', item.measure)
+    setText(
+      'copy',
+      view === 'close' && item.id === 'jupiter'
+        ? 'Voyager 1 discovered active volcanoes on Jupiter’s moon Io. Jupiter’s gravity also gave the probe the speed it needed to reach Saturn.'
+        : item.copy
+    )
+    const l = item.name.length
+    story.dataset.length = l > 12 ? 'long' : l > 9 ? 'wide' : l > 5 ? 'medium' : 'short'
     document
       .querySelector('.stat use')
-      .setAttribute('href', [1, 2, 3, 4, 6].includes(i) ? '#range' : '#dimension')
-    if (!scale) root.setAttribute('aria-label', 'View of ' + s.name + ' in space')
-    buttons.forEach((b, j) => {
-      b.setAttribute('aria-current', String(j === i))
-      b.classList.toggle('passed', j < i)
-      b.classList.toggle('hide-label', j !== i && Math.abs(j - i) === 1 && (w < 620 || i % 2 === 1))
-    })
+      .setAttribute('href', [0, 5, 7, 8].includes(item.i) ? '#dimension' : '#range')
   }
-  byId('in').disabled = target <= (scale ? 0 : -0.33)
-  byId('out').disabled = target >= LAST
-  const delta = Math.max(p, 0) - i
-  const dragging = movingSlider && !scale
-  if (scale) {
-    root.setAttribute('aria-label', 'A measured scale spanning ' + formatSpan(spanAt(stops, p)))
-  } else if (p > 0 && Math.abs(delta) > 0.12 && dragging) {
-    setText('value', formatSpan(spanAt(stops, p)))
-    setText('measure-name', 'zoom span')
+  const merged = m.range * m.scale < 1
+  if (view === 'map') {
+    if (item.id === 'dark') {
+      setText(
+        'copy',
+        merged
+          ? 'Earth and Voyager 1 are now less than a pixel apart. Even a year of travel at light speed falls short of the nearest star.'
+          : item.copy
+      )
+    }
+    story.style.opacity = playing ? 0 : isMoving ? Math.max(0.42, opacity) : 1
+    if (playing) {
+      const cue = tourCaption(route, flight.path, flight.t, m.ref, chapter)
+      setText('caption', cue.text)
+      byId('caption').style.opacity = cue.opacity
+    }
+    const stats = readings(z, m.ref, w)
+    const keys = ['pixel', 'extent', 'light-crossing', 'one-pixel', 'earth-count', 'zoom-factor']
+    for (let i = 0; i < (panel.hidden ? 1 : 6); i++) setText(keys[i], stats[i])
+    root.setAttribute(
+      'aria-label',
+      item.name +
+        '. One pixel represents ' +
+        stats[0] +
+        (merged ? '. Earth and Voyager 1 share one pixel.' : '')
+    )
   } else {
-    setText('value', stops[i].metric + ' ' + stops[i].unit)
-    setText('measure-name', stops[i].measure)
+    story.style.opacity = 1
+    root.setAttribute(
+      'aria-label',
+      view === 'scale' ? 'A measured ruler spanning ' + formatSpan(m.span) : 'Close-up of ' + next.name
+    )
   }
-  const fade = smooth(0.24, 0.505, Math.abs(delta))
-  if (!scale) {
-    story.style.opacity = 1 - fade * (dragging ? 0.19 : 0.85)
-    story.style.transform = 'translateY(' + -delta * 21 * fade + 'px)'
+  if (playing) setText('elapsed', formatClock(flight.t))
+  const action =
+    goal >= LIMIT - 1e-5 ? 'Replay journey' : z <= 0.00001 ? 'Take the journey' : 'Resume journey'
+  if (play.querySelector('span').textContent !== action) play.querySelector('span').textContent = action
+  byId('in').disabled = goal <= flight.minimum + 0.00001
+  byId('out').disabled = goal >= LIMIT - 0.00001
+  if (anchor.i !== currentAnchor || force) {
+    currentAnchor = anchor.i
+    railLabels(anchor.i)
   }
-  const normalized = clamp(p / LAST)
-  ruler.classList.toggle('between', p > 0 && (Math.abs(delta) * trackWidth) / LAST > 16)
-  ruler.style.setProperty('--pos', normalized * 100 + '%')
-  if (!movingSlider) slider.value = normalized * LAST
-  slider.setAttribute('aria-valuetext', scale ? formatSpan(spanAt(stops, p)) : stops[i].name)
-}
-function updateMode() {
-  app.classList.toggle('scale', scale)
-  byId('mode').setAttribute('aria-pressed', String(scale))
-  byId('mode')
-    .querySelector('use')
-    .setAttribute('href', scale ? '#planet' : '#measure')
-  byId('mode').querySelector('span').textContent = scale ? 'Close-ups' : 'True scale'
-  byId('distance').hidden = !scale
-  displayTour()
-  updateStory(true)
-  invalidate()
-}
-function recordLocation() {
-  const id = scale && !Number.isInteger(p) ? +p.toFixed(6) : stops[selected].id
-  const hash = scale ? '#scale/' + id : selected ? '#' + id : ''
-  try {
-    history.replaceState(null, '', location.pathname + location.search + hash)
-  } catch {}
-  announce(selected)
-}
-function go(to, { instant = false, duration, absolute = false } = {}) {
-  clearTimeout(settleTimer)
-  pauseTour()
-  const next = clamp(to, scale ? 0 : -0.34, LAST)
-  const distance = Math.abs(p - next)
-  target = next
-  if (Math.abs(p - next) > 0.08 && !absolute) {
-    spin = [0, 0]
-  }
-  const start = performance.now()
-  const ms = duration ?? (scale ? 740 + distance * 300 : 970 + distance * 390)
-  if (reduced.matches || instant || distance < 0.0001) {
-    p = next
-    transition = null
-    updateStory(true)
-    if (!movingSlider && !absolute) recordLocation()
-  } else {
-    transition = { from: p, to: next, start, duration: ms, absolute }
-  }
-  byId('in').disabled = next <= (scale ? 0 : -0.33)
-  byId('out').disabled = next >= LAST
-  invalidate()
-}
-function step(dir) {
-  if (dir < 0 && target <= 0.01) go(scale ? 0 : -0.34)
-  else go(dir > 0 ? Math.floor(target + 0.001) + 1 : Math.ceil(target - 0.001) - 1)
-}
-function changeMode() {
-  scale = !scale
-  go(scale ? Math.max(0, p) : Math.round(p), { instant: true })
-  updateMode()
-}
-byId('mode').onclick = changeMode
-byId('home').onclick = () => {
-  spin = [0, 0]
-  if (scale) {
-    scale = false
-    updateMode()
-  }
-  go(0)
-}
-byId('in').onclick = () => step(-1)
-byId('out').onclick = () => step(1)
-pin.onclick = () => go(3)
-window.addEventListener('hashchange', () => {
-  pauseTour()
-  spin = [0, 0]
-  selectLocation()
-  go(target, { instant: true })
-  updateMode()
-})
-
-// Load the appropriate fallback portrait immediately, even while a high
-// resolution WebGL texture or the spacecraft geometry is still decoding.
-const posters = new Map([[0, byId('initial')]])
-function getPoster(k, priority = 'auto') {
-  if (!posters.has(k)) {
-    const el = new Image()
-    el.alt = ''
-    el.fetchPriority = priority
-    el.style.display = 'none'
-    el.src = 'assets/posters/' + k + '.webp'
-    posters.set(k, el)
-    poster.appendChild(el)
-  }
-  return posters.get(k)
-}
-const preview = {
-  frame: [1, 1],
-  subject(k, { x, y, r, alpha }) {
-    const img = getPoster(k)
-    const width = (r * 2048) / 504
-    img.style.display = 'block'
-    img.style.width = width + 'px'
-    img.style.height = (r * 1760) / 504 + 'px'
-    img.style.opacity = alpha
-    img.style.left = x + 'px'
-    img.style.top = y + 'px'
-  },
-  glow() {},
-}
-function posterFrame() {
-  for (const img of posters.values()) if (img.style.display !== 'none') img.style.display = 'none'
-  if ((mode === 'fallback' || mode === 'software') && selected >= 0) {
-    if (selected < LAST) getPoster(selected + 1, 'low')
-    if (selected > 0) getPoster(selected - 1, 'low')
-  }
-  if (scale) return
-  preview.frame = [w, h]
-  portrait(preview, { progress: p, orbit: spin, drift })
+  const u = railZ(z)
+  buttons.forEach((b, i) => b.classList.toggle('passed', route.anchors[i].z < z - 0.00001))
+  ruler.classList.toggle('between', Math.abs(u - railZ(anchor.z)) * railWidth > 15)
+  ruler.style.setProperty('--pos', u * 100 + '%')
+  slider.value = String(Math.max(0, z))
+  slider.setAttribute('aria-valuetext', item.name + ', ' + formatSpan(m.span))
+  forceUI = false
 }
 
+function invalidate() {
+  dirty = true
+  if (raf == null && !document.hidden) raf = requestAnimationFrame(tick)
+}
 function resize() {
-  w = root.clientWidth
-  h = root.clientHeight
-  trackWidth = ruler.clientWidth
-  dpr = Math.min(devicePixelRatio || 1, 2)
-  renderRatio = Math.min(dpr, Math.sqrt(3_900_000 / (w * h)))
-  if (mode === 'software') renderRatio = Math.min(renderRatio, Math.sqrt(1_350_000 / (w * h)))
+  w = Math.max(1, root.clientWidth)
+  h = Math.max(1, root.clientHeight)
+  dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt((mode === 'live' ? 4200000 : 1480000) / (w * h)))
+  renderRatio = Math.min(dpr, Math.sqrt((mode === 'software' ? 1280000 : 3900000) / (w * h)))
   marks.width = Math.round(w * dpr)
   marks.height = Math.round(h * dpr)
   sky.width = Math.round(w * renderRatio)
   sky.height = Math.round(h * renderRatio)
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  updateStory(true)
+  sizeRail()
   invalidate()
 }
-function invalidate() {
-  dirty = true
-  if (raf == null && !document.hidden) raf = requestAnimationFrame(tick)
+
+const preview = {
+  frame: [1, 1],
+  subject(k, { x, y, r, alpha }) {
+    billboard(ctx, back.portrait(k), [x, y], (r * 1024) / 504, alpha, 0, 1760 / 2048)
+  },
+  glow() {},
 }
-function tick(now) {
-  raf = null
-  if (document.hidden || film.open || details.open) {
-    previous = 0
+// SwiftShader can take longer to paint a full WebGL frame than the motion
+// lasts. Cache only the spinning Earth and keep the map on the same fast
+// projection during motion and at rest. No switches to a different scene.
+let cachedEarth
+function updateEarth(m) {
+  if (mode !== 'software' || m.earthR < 29 || !scene) return
+  const phi = m.orbit[0],
+    beta = m.orbit[1]
+  if (cachedEarth && Math.abs(cachedEarth.phi - phi) < 0.001 && Math.abs(cachedEarth.beta - beta) < 0.001)
     return
+  if (!cachedEarth && !phi && !beta) return
+  const size = Math.min(sky.width, sky.height, 1024)
+  const gl = scene.gl
+  gl.viewport(0, 0, size, size)
+  gl.clearColor(0, 0, 0, 0)
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+  scene.time = 0
+  scene.frame = [size, size]
+  scene.subject(0, { x: size / 2, y: size / 2, r: size * 0.315, orbit: m.orbit })
+  const image = cachedEarth?.image || document.createElement('canvas')
+  image.width = image.height = size
+  image.getContext('2d').drawImage(sky, 0, sky.height - size, size, size, 0, 0, size, size)
+  cachedEarth = { image, phi, beta }
+}
+// These magnified views are accessible only by explicitly inspecting a
+// landmark. The map never follows this transition or changes its scale.
+function inspect(scene, z, progress) {
+  const [sun, probe] = route.anchors.slice(2, 4)
+  if (z <= sun.z || z >= probe.z) return portrait(scene, { progress, orbit: closeOrbit })
+  const list = route.portraits.filter((p) => p.z >= sun.z && p.z <= probe.z)
+  const i = list.findIndex((p) => p.z >= z)
+  const fraction = (z - list[i - 1].z) / (list[i].z - list[i - 1].z)
+  const { x, y, r } = layout(...scene.frame)
+  const ease = smooth(0, 1, fraction)
+  for (const j of [i - 1, i]) {
+    const k = [2, 9, 10, 3][j]
+    const amount = j === i ? ease : 1 - ease
+    if (amount < 0.001) continue
+    const size = [0.87, 0.89, 0.74, 1.06][j]
+    scene.subject(k, { x, y, r: r * size * (0.72 + 0.28 * amount), alpha: amount, orbit: closeOrbit })
   }
-  const dt = previous ? Math.min(0.115, Math.max(0.001, (now - previous) / 1000)) : 0
-  if (!reduced.matches) {
-    seconds += dt
-    const factor = 1 - Math.exp(-dt * 5)
-    drift = drift.map((v, i) => mix(v, driftGoal[i], factor))
+}
+// The map does not need the full spacecraft mesh. The distant matter
+// simulation is only visible near the end. Start loading it several decades
+// of zoom ahead so it is ready without competing with the first view.
+function detailReady(m) {
+  const needsProbe = view === 'close' && m.z > saturnZ && m.z < route.anchors[4].z
+  const needsWeb = view === 'map' ? m.z > 18.22 : m.z > route.anchors[6].z
+  const request = (key, task) => {
+    if (scene[key]) return
+    scene[key] = task()
+      .catch((error) => console.warn('Using the rendered portrait.', error))
+      .then(invalidate)
   }
-  previous = now
-  if (tour) advanceTour(dt)
-  if (transition) {
-    const a = transition
-    const u = clamp((now - a.start) / a.duration)
-    const ease = a.absolute ? 1 - (1 - u) ** 3 : smooth(0, 1, u)
-    p = mix(a.from, a.to, ease)
-    if (u >= 1) {
-      transition = null
-      p = a.to
+  if (
+    view === 'close' &&
+    Math.max(flight.goal, m.z) > route.anchors[2].z &&
+    Math.min(flight.goal, m.z) < route.anchors[4].z
+  ) {
+    request('probeTask', () => scene.load(['probe']))
+  }
+  if (Math.max(m.z, flight.goal) > 11) request('webTask', () => scene.deep.load())
+  return (!needsProbe || !!scene.probe) && (!needsWeb || !!scene.deep.webVAO)
+}
+function render(m) {
+  targets = []
+  ctx.clearRect(0, 0, w, h)
+  const gpu = mode === 'live' || (mode === 'software' && view === 'close' && !flight.move && !scrub)
+  const primary =
+    gpu &&
+    detailReady(m) &&
+    (loaded || (view === 'map' && (m.z < 0.84 || (m.z < 11 && !!scene.images.moon && !!scene.images.sun))))
+  app.classList.toggle('scrubbing', !primary)
+  field.light = primary && view === 'map' ? field.gpu : field.cpu
+  if (view === 'map') {
+    if (primary) back.gpu(scene, m)
+    else {
+      updateEarth(m)
+      back.canvas(ctx, m, byId('initial'), cachedEarth?.image)
     }
-    updateStory()
-    if (!transition && !a.absolute && !movingSlider) {
-      displayTour()
-      recordLocation()
-    }
-    dirty = true
-  }
-  if (now - lastRefresh > 60000) {
-    stops = landmarks()
-    lastRefresh = now
-    updateStory(true)
-  }
-  const signalInView = scale && p > 2.96 && p < 4.1
-  const motion = !reduced.matches && (mode === 'live' || signalInView)
-  const interval = 1000 / 36
-  if (dirty || (motion && now - lastPaint >= interval)) {
-    const elapsed = Math.max(1, now - lastPaint)
-    const difference = Math.abs(p - motionP)
-    motionP = p
-    const inTransit = Math.sin(Math.PI * Math.max(p, 0)) ** 2
-    velocity = mix(velocity, clamp((difference / elapsed) * 850), 1 - Math.exp(-elapsed / 105))
-    if (difference > 0.001) lastTransition = now
-    if (now - lastTransition > 450) velocity = 0
-    const speed = scale || reduced.matches ? 0 : inTransit * (0.08 + 0.65 * velocity)
-    lastPaint = now
-    ctx.clearRect(0, 0, w, h)
-    // A CPU-rendered WebGL frame can block input for hundreds of milliseconds.
-    // Use the matching pre-rendered portraits while traveling on these devices.
-    const fastPreview =
-      (mode === 'software' &&
-        (scale || !!transition || movingSlider || gesture?.action === 'zoom' || gesture?.pinch)) ||
-      (!loaded && p > 0.01)
-    const live = (mode === 'live' || mode === 'software') && !fastPreview
-    app.classList.toggle('scrubbing', Boolean(fastPreview))
-    if (!live) {
-      posterFrame()
-    } else {
-      const l = layout(sky.width, sky.height)
+    targets = chart(ctx, m, field, labels).targets
+  } else {
+    const progress = m.z < 0 ? m.z : progressAt(stops, m.span)
+    const scaling = view === 'scale'
+    if (primary) {
       scene.start({
         time: seconds,
-        progress: p,
-        shift: drift,
-        focus: [l.x, l.y],
-        speed,
-        dark: scale ? 0.49 : 0,
-        dim: scale ? 0.31 : 1,
-        stars: scale ? 0.62 : 1,
-        pixel: Math.max(0.9, Math.min(renderRatio, sky.height / 855)),
+        progress,
+        dark: scaling ? 0.49 : 0,
+        dim: scaling ? 0.31 : 1,
+        stars: scaling ? 0.62 : 1,
+        pixel: renderRatio,
       })
-      if (!scale) portrait(scene, { progress: p, orbit: spin, drift })
     }
-    if (scale) {
-      const result = drawRuler(ctx, live ? scene : preview, {
+    if (!primary) {
+      back.canvas(ctx, { ...m, z: Math.min(m.z, 10) }, null, null, true)
+      if (scaling) {
+        ctx.fillStyle = '#010614a9'
+        ctx.fillRect(0, 0, w, h)
+      }
+    }
+    preview.frame = [w, h]
+    if (scaling) {
+      const result = drawRuler(ctx, primary ? scene : preview, {
         w,
         h,
         stops,
-        progress: p,
-        dpr: live ? renderRatio : 1,
+        progress,
+        dpr: primary ? renderRatio : 1,
         time: seconds,
       })
       setText('measure-title', result.title)
       setText('span', result.label)
       setText('ratio', result.ratio)
-    } else if (p < 0.215) {
-      const l = layout(w, h)
-      l.x += l.r * drift[0] * 0.024
-      l.y += l.r * drift[1] * 0.024
-      if (p < 0) l.r *= Math.exp(-p * 1.75)
-      launchArc(ctx, {
-        w,
-        h,
-        frame: l,
-        orbit: live ? spin : [0, 0],
-        time: live ? seconds : 0,
-        progress: p,
-        pin,
-        compact: reduced.matches,
-      })
-    } else pin.hidden = true
+    } else inspect(primary ? scene : preview, m.z, progress)
+  }
+  if (view === 'map' && labels && m.z < 0.31 && !flight.playing && flight.cinema < 0.16) {
+    launchArc(ctx, {
+      w,
+      h,
+      frame: { x: m.origin[0], y: m.origin[1], r: m.earthR },
+      orbit: primary || mode === 'software' ? orbit : [0, 0],
+      time: primary ? seconds : 0,
+      progress: m.z * 0.7,
+      pin,
+      compact: reduced.matches,
+    })
+  } else pin.hidden = true
+}
+function tick(now) {
+  raf = null
+  if (document.hidden || film.open || details.open) {
+    previous = null
+    return
+  }
+  const dt = previous === null ? 0 : Math.max(0, (now - previous) / 1000)
+  previous = now
+  if (now - lastRefresh > 60000) {
+    const atProbe = Math.abs(flight.z - route.anchors[3].z) < 0.000001 && !flight.move && !flight.playing
+    route = journey()
+    stops = route.stops
+    flight.path = tourPath(route)
+    if (atProbe) flight.place(route.anchors[3].z)
+    sizeRail()
+    dirty = true
+    lastRefresh = now
+  }
+  const wasPlaying = flight.playing
+  if (hold?.started) {
+    flight.place(flight.z + hold.dir * dt * 0.47)
+    dirty = true
+  }
+  if (flight.tick(dt, reduced.matches)) {
+    if (wasPlaying) endTour(true)
+    else if (!scrub && !gesture) updateURL()
+    dirty = true
+  }
+  if (flight.playing && now - lastURL > 950) updateURL(false)
+  const moving = flight.move || flight.playing || flight.cinema !== 0 || hold?.started
+  if (!reduced.matches) seconds += Math.min(dt, 0.08)
+  const animate = !reduced.matches && (mode === 'live' || view === 'map' || view === 'scale')
+  if (dirty || moving || (animate && now - lastPaint >= 1000 / (mode === 'live' ? 36 : 24))) {
+    const m = currentCamera()
+    if (dirty || moving || forceUI) syncUI(m)
+    render(m)
+    updateSound(m.z)
+    lastPaint = now
     dirty = false
   }
-  if (motion || transition || tour || dirty) raf = requestAnimationFrame(tick)
+  if (moving || animate) raf = requestAnimationFrame(tick)
+  else previous = null
 }
-function fallback(err) {
+function fallback(reason) {
   mode = 'fallback'
   loaded = false
-  spin = [0, 0]
-  seconds = 0
+  cachedEarth = null
   app.classList.add('fallback')
   app.classList.remove('ready')
-  byId('instructions').textContent =
-    'Scroll, pinch or swipe to zoom. Use the buttons, timeline or arrow keys to visit landmarks. This device is displaying still views from the 3D scenes.'
-  console.warn('Using pre-rendered portraits.', err.message)
+  mapReady(back.load())
+  resize()
+  console.warn('Using Canvas projection.', reason.message)
   invalidate()
 }
 async function boot() {
   try {
-    const current = (scene = new Scene(sky, { compact: matchMedia('(max-width:900px)').matches }))
-    await current.init()
-    if (scene !== current || mode === 'fallback') return
+    const current = (scene = new Scene(sky, { compact: w < 900, transparent: true }))
     const driver = scene.gl.getExtension('WEBGL_debug_renderer_info')
     const gpu = driver && scene.gl.getParameter(driver.UNMASKED_RENDERER_WEBGL)
-    const available = /swiftshader|llvmpipe|software/i.test(gpu) ? 'software' : 'live'
-    const rest = scene.rest()
-    if (p >= 0.01) await rest
+    const software = /swiftshader|llvmpipe|software/i.test(gpu)
+    if (software) current.compact = true
+    const surfaces = software ? back.load() : Promise.resolve()
+    mapReady(surfaces)
+    await Promise.all([current.init({ probe: false }), surfaces])
     if (scene !== current || mode === 'fallback') return
-    mode = available
-    setText('instructions', controlsCopy)
+    const rest = scene.rest({ web: false })
+    if (flight.z > 0.01) await rest
+    if (scene !== current || mode === 'fallback') return
+    if (!software) field.attach(current.gl)
+    mode = software ? 'software' : 'live'
+    app.classList.add('ready')
     resize()
-    invalidate()
-    requestAnimationFrame(() => {
-      if (mode !== 'fallback') app.classList.add('ready')
-    })
+    openJourneyLink()
     await rest
     if (scene !== current || mode === 'fallback') return
     loaded = true
@@ -465,190 +641,252 @@ sky.addEventListener('webglcontextlost', (e) => {
   fallback(new Error('Graphics context lost'))
 })
 sky.addEventListener('webglcontextrestored', () => {
-  app.classList.remove('fallback')
   mode = 'loading'
+  app.classList.remove('fallback')
   boot()
 })
 window.addEventListener('resize', resize)
 document.addEventListener('visibilitychange', () => {
-  previous = 0
-  invalidate()
+  previous = null
   syncSound()
+  invalidate()
 })
-// Static views may go many minutes without a repaint.
-setInterval(() => {
-  if (!document.hidden && performance.now() - lastRefresh > 59000) invalidate()
-}, 60000)
 reduced.addEventListener('change', invalidate)
-function resetIdle(dir) {
-  clearTimeout(settleTimer)
-  settleTimer = setTimeout(() => {
-    if (scale) {
-      if (Math.abs(target - Math.round(target)) < 0.038) go(Math.round(target), { duration: 160 })
-      else recordLocation()
-      return
-    }
-    let dest = Math.round(target)
-    if (target < -0.075) dest = -0.34
-    else if (dir > 0 && target - dest > 0.145) dest++
-    else if (dir < 0 && dest - target > 0.145) dest--
-    go(dest, { duration: 460 + 380 * Math.abs(p - dest) })
-  }, 175)
-}
+setInterval(() => {
+  if (!document.hidden && performance.now() - lastRefresh >= 60000) invalidate()
+}, 60000)
+
 app.addEventListener(
   'wheel',
   (e) => {
-    if (film.open || details.open) return
+    if (film.open || details.open || panel.contains(e.target)) return
     e.preventDefault()
-    const amount =
-      (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) *
-      (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? 500 : 1)
-    if (!amount) return
-    const n = clamp(amount * (e.ctrlKey ? 0.009 : scale ? 0.00125 : 0.00236), -0.51, 0.51)
-    const dir = Math.sign(n)
-    if (
-      !scale &&
-      Math.abs(amount) >= 80 &&
-      Math.abs(amount) <= 140 &&
-      Number.isInteger(amount) &&
-      !e.ctrlKey
-    ) {
-      step(dir)
-      return
-    }
-    if (!scale) spin = [0, 0]
-    go(target + n, { absolute: true, duration: 180 })
-    resetIdle(dir)
+    const v = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX
+    const amount = v * (e.deltaMode === 1 ? 27 : e.deltaMode === 2 ? 450 : 1)
+    const n = clamp(amount * (e.ctrlKey ? 0.0062 : 0.00165), -0.57, 0.57)
+    if (n) zoomBy(n)
   },
   { passive: false }
 )
 
-// Native range drag events differ across engines, particularly for touch
-// input. Map the actual pointer position onto the same rail we draw.
-function railPosition(event) {
-  const { left, width } = scrubStart
-  return Math.round(clamp((event.clientX - left) / width) * LAST * 1000) / 1000
+function holdZoom(el, dir) {
+  const finish = (e) => {
+    if (!hold || hold.id !== e.pointerId) return
+    clearTimeout(hold.timer)
+    const started = hold.started
+    hold = null
+    if (started) updateURL()
+    else if (e.type === 'pointerup') step(dir)
+    invalidate()
+  }
+  el.onpointerdown = (e) => {
+    if (hold || e.button !== 0) return
+    el.setPointerCapture(e.pointerId)
+    hold = {
+      id: e.pointerId,
+      dir,
+      started: false,
+      timer: setTimeout(() => {
+        if (view === 'close') setView('map')
+        flight.stop()
+        hold.started = true
+        previous = null
+        invalidate()
+      }, 320),
+    }
+  }
+  el.onpointerup = el.onpointercancel = el.onlostpointercapture = finish
+  el.onclick = (e) => {
+    if (!e.detail) step(dir)
+  }
 }
-slider.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || movingSlider) return
-  e.preventDefault()
-  slider.focus({ preventScroll: true })
-  pauseTour()
-  movingSlider = true
+holdZoom(byId('in'), -1)
+holdZoom(byId('out'), 1)
+function toRail(e) {
+  const u = clamp((e.clientX - scrub.left) / scrub.width)
+  return u * LIMIT
+}
+// Labels preview the actual destination of a click. Scrubbing always
+// follows the pointer exactly, even across closely spaced landmarks.
+function snap(z, width) {
+  const item = closest(stepList(), z)
+  return view === 'close' || (Math.abs(z - item.z) * width) / LIMIT < 13 ? item : null
+}
+function hideHint() {
+  hint.hidden = true
+}
+function showHint(e) {
+  if (e.pointerType !== 'mouse' || flight.playing || !panel.hidden) return hideHint()
   const { left, width } = slider.getBoundingClientRect()
-  scrubStart = { id: e.pointerId, pointer: e.clientX, left, width, dragging: false }
-  spin = [0, 0]
-  transition = null
-  clearTimeout(settleTimer)
+  const item = snap(clamp((e.clientX - left) / width) * LIMIT, width)
+  if (!item) return hideHint()
+  setText('landmark-hint', item.name)
+  hint.style.left = railZ(item.z) * 100 + '%'
+  hint.hidden = false
+  const half = hint.offsetWidth / 2
+  const x = railZ(item.z) * width
+  hint.style.setProperty('--nudge', clamp(x, half, width - half) - x + 'px')
+}
+slider.onpointerleave = hideHint
+slider.onblur = hideHint
+slider.onpointerdown = (e) => {
+  if (e.button !== 0 || scrub) return
+  e.preventDefault()
+  hideHint()
+  slider.focus({ preventScroll: true })
+  if (flight.playing) endTour()
+  flight.stop()
+  const { left, width } = slider.getBoundingClientRect()
+  scrub = { id: e.pointerId, x: e.clientX, left, width, dragged: false }
   slider.setPointerCapture(e.pointerId)
-})
-slider.addEventListener('pointermove', (e) => {
-  if (!scrubStart || e.pointerId !== scrubStart.id) return
-  if (!scrubStart.dragging && Math.abs(e.clientX - scrubStart.pointer) <= 3) return
-  scrubStart.dragging = true
-  const value = railPosition(e)
-  slider.value = value
-  go(value, { absolute: true, instant: true })
-})
-slider.addEventListener('input', () => {
-  if (!scrubStart) go(+slider.value, { instant: true })
-})
-function releaseSlider(e) {
-  if (!scrubStart || e.pointerId !== scrubStart.id) return
-  const value = e.type === 'pointerup' ? railPosition(e) : p
-  const dragging = scrubStart.dragging
-  const snap = dragging ? 0.078 : clamp((10 * LAST) / scrubStart.width, 0.078, 0.27)
-  scrubStart = null
-  movingSlider = false
-  if (scale && Math.abs(value - Math.round(value)) > snap) {
-    go(value, { instant: dragging, duration: 460 })
+}
+slider.onpointermove = (e) => {
+  if (!scrub) return showHint(e)
+  if (e.pointerId !== scrub?.id) return
+  if (!scrub.dragged && Math.abs(e.clientX - scrub.x) < 3) return
+  scrub.dragged = true
+  if (view === 'close') setView('map')
+  flight.place(toRail(e))
+  invalidate()
+}
+function releaseRail(e) {
+  if (e.pointerId !== scrub?.id) return
+  const { dragged, width } = scrub
+  const z = e.type === 'pointerup' ? toRail(e) : flight.z
+  scrub = null
+  if (dragged) {
+    go(z, true)
     return
   }
-  go(Math.round(value), { duration: dragging ? 425 : undefined })
+  go(snap(z, width)?.z ?? z)
 }
-slider.addEventListener('pointerup', releaseSlider)
-slider.addEventListener('pointercancel', releaseSlider)
-slider.addEventListener('lostpointercapture', releaseSlider)
-
+slider.onpointerup = slider.onpointercancel = slider.onlostpointercapture = releaseRail
+slider.oninput = () => {
+  if (!scrub) go(+slider.value, true)
+}
 function spread() {
   const [a, b] = pointers.values()
-  return Math.hypot(a[0] - b[0], a[1] - b[1])
+  return Math.max(4, dist(a, b))
+}
+function hit(x, y) {
+  return targets.find(
+    ({ box: [l, t, r, b], p }) =>
+      (x >= l - 7 && x <= r + 7 && y >= t - 8 && y <= b + 8) || dist(p, [x, y]) < 11
+  )
 }
 root.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0) return
-  pauseTour()
-  clearTimeout(settleTimer)
+  if (e.button !== 0 || scrub) return
+  const pauseOnly = flight.playing || flight.move?.kind === 'glide'
+  if (flight.playing) endTour()
+  flight.stop()
   pointers.set(e.pointerId, [e.clientX, e.clientY])
   root.setPointerCapture(e.pointerId)
   app.classList.add('drag')
   const pinch = pointers.size > 1
+  if (pinch && view === 'close') setView('map')
   gesture = {
     x: e.clientX,
     y: e.clientY,
-    p,
-    spin: spin.slice(),
+    z: flight.z,
+    pauseOnly,
     pinch,
-    distance: pinch ? Math.max(8, spread()) : 0,
+    distance: pinch ? spread() : 0,
+    sampledAt: e.timeStamp,
+    velocity: 0,
+    action: pinch ? 'zoom' : null,
+    start: (view === 'close' ? closeOrbit : orbit).slice(),
   }
 })
-app.addEventListener('pointermove', (e) => {
-  if (!gesture || !pointers.has(e.pointerId)) {
-    if (e.pointerType === 'mouse') driftGoal = [(e.clientX / w) * 2 - 1, (e.clientY / h) * 2 - 1]
+root.addEventListener('pointermove', (e) => {
+  const g = gesture
+  if (!g || !pointers.has(e.pointerId)) {
+    if (e.pointerType === 'mouse') root.classList.toggle('target', !!hit(e.clientX, e.clientY))
     return
   }
   pointers.set(e.pointerId, [e.clientX, e.clientY])
-  const g = gesture
   if (g.pinch) {
-    if (pointers.size >= 2)
-      go(g.p - Math.log(Math.max(1, spread()) / g.distance) * 0.92, { instant: true, absolute: true })
-    return
+    if (pointers.size >= 2) flight.place(g.z - Math.log10(spread() / g.distance))
+  } else {
+    const dx = e.clientX - g.x,
+      dy = e.clientY - g.y
+    if (!g.action && Math.hypot(dx, dy) > 5) {
+      g.action = view === 'scale' || Math.abs(dy) > Math.abs(dx) * 1.08 ? 'zoom' : 'rotate'
+      if (g.action === 'zoom' && view === 'close') {
+        setView('map')
+        g.z = flight.z
+      }
+    }
+    if (g.action === 'zoom') {
+      const delta = view === 'scale' && Math.abs(dx) > Math.abs(dy) ? dx : -dy
+      const prevZ = flight.z
+      flight.place(g.z + delta / Math.min(360, h * 0.39))
+      const dt = Math.max(1, e.timeStamp - g.sampledAt) / 1000
+      const speed = (flight.z - prevZ) / dt
+      // Smooth input samples over roughly 40 ms, independent of event rate.
+      g.velocity += (speed - g.velocity) * (1 - Math.exp(-dt * 24))
+      g.sampledAt = e.timeStamp
+    } else if (g.action === 'rotate') {
+      const r = Math.max(110, layout(w, h).r)
+      const a = g.start[0] - (dx / r) * (view === 'map' ? 0.62 : 1),
+        b = clamp(g.start[1] + dy / r, -1.19, 1.19)
+      if (view === 'close') closeOrbit = [a, b]
+      else orbit = [a, b]
+    }
   }
-  const dx = e.clientX - g.x,
-    dy = e.clientY - g.y
-  if (!g.action && Math.hypot(dx, dy) > 6) {
-    g.action =
-      scale || mode === 'fallback' || (e.pointerType !== 'mouse' && Math.abs(dy) > 1.25 * Math.abs(dx))
-        ? 'zoom'
-        : 'orbit'
-  }
-  if (g.action === 'zoom') {
-    const travel = Math.abs(dy) > Math.abs(dx) ? -dy : -dx
-    go(g.p + travel / Math.min(395, h * 0.41), { instant: true, absolute: true })
-  } else if (g.action === 'orbit') {
-    const r = layout(w, h).r
-    spin = [g.spin[0] - dx / r, g.spin[1] + dy / r]
-    spin[1] = clamp(spin[1], -1.37, 1.16)
-    invalidate()
-  }
+  invalidate()
 })
 function release(e) {
   pointers.delete(e.pointerId)
   if (pointers.size || !gesture) return
-  app.classList.remove('drag')
-  if (gesture.pinch || gesture.action === 'zoom') resetIdle(Math.sign(p - gesture.p))
-  if (e.pointerType === 'touch' && e.type === 'pointerup' && !gesture.pinch && !gesture.action) {
-    if (
-      lastTap &&
-      e.timeStamp - lastTap.time < 380 &&
-      Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 25
-    ) {
-      spin = [0, 0]
-      lastTap = null
-    } else lastTap = { time: e.timeStamp, x: e.clientX, y: e.clientY }
-  } else lastTap = null
+  const g = gesture
   gesture = null
+  app.classList.remove('drag')
+  if (
+    e.type === 'pointerup' &&
+    e.pointerType === 'touch' &&
+    view === 'map' &&
+    g.action === 'zoom' &&
+    !g.pinch
+  ) {
+    const freshness = clamp(1 - (e.timeStamp - g.sampledAt) / 100)
+    flight.glide(g.velocity * freshness, reduced.matches)
+    if (flight.move) previous = null
+  }
+  if (g.action === 'rotate') {
+    if (view === 'close') closeOrbit = stablePose(closeOrbit)
+    else orbit = stablePose(orbit)
+  }
+  if (!g.action && !g.pauseOnly && e.type === 'pointerup') {
+    const target = hit(e.clientX, e.clientY)
+    if (target) setView('close', target.index)
+    else if (
+      lastTap &&
+      e.timeStamp - lastTap.time < 370 &&
+      dist([e.clientX, e.clientY], lastTap.point) < 24
+    ) {
+      orbit = closeOrbit = [0, 0]
+      lastTap = null
+    } else lastTap = { time: e.timeStamp, point: [e.clientX, e.clientY] }
+  }
+  if (!flight.move) updateURL()
   invalidate()
 }
-root.addEventListener('pointerup', release)
-root.addEventListener('pointercancel', release)
-root.addEventListener('lostpointercapture', release)
-root.addEventListener('dblclick', () => {
-  spin = [0, 0]
+root.onpointerup = root.onpointercancel = root.onlostpointercapture = release
+root.ondblclick = () => {
+  orbit = closeOrbit = [0, 0]
+  updateURL()
   invalidate()
-})
-
+}
 window.addEventListener('keydown', (e) => {
-  if (details.open || film.open || e.ctrlKey || e.altKey || e.metaKey) return
+  if (
+    details.open ||
+    film.open ||
+    e.ctrlKey ||
+    e.altKey ||
+    e.metaKey ||
+    (e.target.id === 'share-url' && e.key !== 'Escape')
+  )
+    return
   switch (e.key) {
     case 'ArrowRight':
     case 'ArrowDown':
@@ -668,12 +906,21 @@ window.addEventListener('keydown', (e) => {
       go(0)
       break
     case 'End':
-      go(LAST)
+      go(LIMIT)
+      break
+    case ' ':
+      if (e.target.closest('button') && !flight.playing) return
+      takeJourney()
       break
     case 'Escape':
-      if (scale) changeMode()
+      if (flight.playing) endTour(true)
+      else if (!panel.hidden) {
+        togglePanel(false)
+        meter.focus()
+      } else if (view !== 'map') setView('map')
       else {
-        spin = [0, 0]
+        orbit = [0, 0]
+        updateURL()
         invalidate()
       }
       break
@@ -685,13 +932,25 @@ window.addEventListener('keydown', (e) => {
 
 const ambient = byId('ambience')
 ambient.volume = 0.54
-let sound = false
+let sound = false,
+  harmonics
+function updateSound(z) {
+  if (sound) harmonics?.at(z, route.anchors[3].z)
+}
 function syncSound() {
   byId('sound').setAttribute('aria-pressed', String(sound))
   byId('sound').querySelector('.sound-label').textContent = sound ? 'Sound on' : 'Sound off'
   byId('sound').title = 'Turn sound ' + (sound ? 'off' : 'on')
   byId('sound').setAttribute('aria-label', sound ? 'Sound on' : 'Sound off')
-  if (sound && !film.open && !document.hidden) {
+  const active = sound && !film.open && !document.hidden
+  if (active && !harmonics && window.AudioContext && window.StereoPannerNode) {
+    try {
+      harmonics = new Harmonics()
+    } catch {}
+  }
+  harmonics?.setActive(active)
+  if (active) {
+    updateSound(flight.z)
     ambient.play().catch((e) => {
       if (e.name === 'AbortError') return
       sound = false
@@ -712,9 +971,10 @@ movie.addEventListener('error', filmError)
 movie.addEventListener('playing', () => {
   byId('film-status').hidden = true
 })
-byId('watch').onclick = () => {
-  film.showModal()
-  syncSound()
+const filmAsset = (name) => String(new URL('../assets/' + name, import.meta.url))
+const zoomFilm = byId('zoom-film'),
+  flybysFilm = byId('flybys-film')
+function startMovie() {
   if (movie.error) movie.load()
   movie.currentTime = 0
   movie.play().catch((e) => {
@@ -722,8 +982,42 @@ byId('watch').onclick = () => {
     if (e.name !== 'AbortError' && e.name !== 'NotAllowedError') filmError()
   })
 }
+function chooseFilm(flybys) {
+  const pressed = flybysFilm.getAttribute('aria-pressed') === 'true'
+  if (pressed === flybys) return
+  flybysFilm.setAttribute('aria-pressed', String(flybys))
+  zoomFilm.setAttribute('aria-pressed', String(!flybys))
+  byId('film-status').hidden = true
+  movie.pause()
+  const name = flybys ? 'flybys.mp4' : 'voyager.mp4'
+  const source = filmAsset(name)
+  movie.querySelector('source').src = source
+  movie.poster = filmAsset(flybys ? 'flybys.jpg' : 'cover.jpg')
+  const prev = movie.querySelector('track')
+  const mode = prev.track.mode
+  const track = prev.cloneNode()
+  track.src = filmAsset(flybys ? 'flybys.vtt' : 'captions.vtt')
+  prev.replaceWith(track)
+  track.track.mode = mode
+  movie.setAttribute('aria-label', flybys ? 'Voyager 1 flybys' : 'From Earth to the observable universe')
+  film.querySelectorAll('a[download]').forEach((a) => {
+    a.href = source
+    a.download = flybys ? 'Voyager-Flybys.mp4' : 'Voyager-1.mp4'
+  })
+  movie.load()
+  startMovie()
+}
+zoomFilm.onclick = () => chooseFilm(false)
+flybysFilm.onclick = () => chooseFilm(true)
+byId('watch').onclick = () => {
+  if (flight.playing) endTour()
+  film.showModal()
+  syncSound()
+  startMovie()
+}
 byId('about').onclick = () => {
-  const s = stops[selected]
+  if (flight.playing) endTour()
+  const s = item
   byId('entry').textContent = s.name
   byId('entry-text').textContent = s.note
   const v = voyager()
@@ -751,6 +1045,7 @@ for (const modal of [film, details]) {
     if (e.target === modal) modal.close()
   })
   modal.addEventListener('close', () => {
+    previous = null
     movie.pause()
     syncSound()
     invalidate()
@@ -773,7 +1068,34 @@ document.addEventListener('fullscreenchange', () => {
   fsButton.setAttribute('aria-label', fsButton.title)
 })
 
+// Draw the measured map as soon as its first assets arrive. Surface textures
+// and dense catalogs progressively replace the initial static Earth.
+const atlas = field
+  .load()
+  .catch((error) => console.warn(error))
+  .then(invalidate)
+byId('initial')
+  .decode()
+  .then(invalidate)
+  .catch(() => {})
+// A shared tour link waits for the sky and rendering path. Respect
+// reduced motion and leave the play button in control on those devices.
+function openJourneyLink() {
+  if (location.hash !== '#journey' || reduced.matches || flight.playing || film.open || details.open) return
+  if (!app.classList.contains('mapped') || mode === 'loading') return
+  if (!flight.move && !gesture && !scrub && !hold && flight.z === 0 && view === 'map') takeJourney()
+}
+function mapReady(surfaces) {
+  Promise.all([surfaces, atlas]).then(() => {
+    app.classList.add('mapped')
+    openJourneyLink()
+    invalidate()
+  })
+}
 resize()
-updateMode()
-// Allow the Earth portrait and controls to paint before compiling the shaders.
-requestAnimationFrame(() => setTimeout(boot, 0))
+paintMode()
+document.fonts.ready.then(() => {
+  sizeRail()
+  invalidate()
+})
+requestAnimationFrame(boot)

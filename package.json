@@ -11,6 +11,7 @@
     "render": "node tools/render.mjs --png --fps 60 --resume",
     "score": "python3 tools/score.py && bash tools/export-audio.sh",
     "film": "npm run score && npm run render && bash tools/export-film.sh && python3 tools/check-film.py && python3 tools/posting-kit.py",
+    "film:tour": "python3 tools/tour-score.py && node tools/render.mjs --tour --fps 30 --png --resume && bash tools/export-film.sh tour && python3 tools/check-film.py --tour",
     "check:browser": "node tools/check-site.mjs",
     "check:webkit": "BROWSER_ENGINE=webkit node tools/check-site.mjs"
   },

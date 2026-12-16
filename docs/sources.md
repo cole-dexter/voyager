@@ -1,12 +1,14 @@
 # Distances and visual sources
 
-## The ruler
+## One distance coordinate
 
-A single pixel has a different meaning as the observer changes scale. In **True scale**, if the displayed distance is *D* km and the ruler is *W* CSS pixels wide, a displacement of *d* km covers *W d / D* pixels. The readout gives *D / W* km per CSS pixel. Directions are projected onto one axis to compare distances. The planets, spacecraft and stars do not lie on a straight line in space.
+The map uses a logarithmic camera coordinate *z*. The reference span is *D = 12,742 × 10ᶻ* km. The apparent diameter of Earth at the start defines *R* in CSS pixels. The scale at every point is therefore *D / R* km per pixel. A projected separation of *d* km spans *R d / D* pixels. A display *W* pixels wide covers *W D / R* km. Dragging the same distance along the timeline always multiplies the viewing scale by the same factor.
 
-The timeline has nine equally spaced landmarks. Between neighboring spans *A* and *B*, a fraction *u* of that interval corresponds to *A × (B / A)ᵘ*. Halfway therefore means the geometric mean of the spans. Logarithmic spacing makes the range from 12,742 km to about 8.8 × 10²³ km navigable. A marker stays legible when an object is smaller than one pixel. Once the distance from Earth to Voyager falls below one pixel, they share a label.
+The 25 landmarks annotate this continuous space. Several annotations describe a particular object inside the frame. For example, the geostationary altitude is the distance from Earth's surface, while the view includes nearly the whole orbit. The nine main landmarks below use a specific reference distance or diameter. The optional linear ruler compares lengths along one axis with its own calibrated pixel width. Close-ups enlarge subjects independently.
 
-A diameter is measured edge to edge. A distance from Earth is measured center to center, or to the spacecraft. The Sun sits about 26,000 light-years from the center of the Milky Way. At the largest scale the observer is at the center of their own observable region. Its luminous rim represents the horizon of that region. It makes no claim about the size, shape or edge of the entire universe.
+Small dots and halos keep objects visible. The blue and gold markers combine as the projected Earth–Voyager 1 separation falls below one pixel. The guided tour computes the timing from the current viewport. On a larger screen, the two dots can remain distinct for longer. The film uses its own 1080-pixel frame.
+
+Distances are measured from the center of Earth unless otherwise specified. The Sun sits about 26,000 light-years from the center of the Milky Way. At the largest scale the observer is at the center of their own observable region. Its luminous rim illustrates the horizon of that region. The full size, shape and possible boundary of the universe are unknown.
 
 | Landmark | Adopted span | Source or convention |
 | --- | ---: | --- |
@@ -17,10 +19,10 @@ A diameter is measured edge to edge. A distance from Earth is measured center to
 | Proxima Centauri | 4.246 light-years | [Gaia DR3 source 5853498713190525696](https://gea.esac.esa.int/tap-server/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY=SELECT%20TOP%201%20source_id%2C%20parallax%2C%20parallax_error%20FROM%20gaiadr3.gaia_source%20WHERE%20source_id%3D5853498713190525696), 768.06654 milliarcseconds of parallax |
 | Milky Way | 100,000 light-years | Approximate [stellar disk diameter](https://imagine.gsfc.nasa.gov/science/objects/milkyway1.html) |
 | Andromeda | 2.5 million light-years | Approximate [distance to M31](https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-31/) |
-| Cosmic web | 500 million light-years | Illustrative subregion comparable in length to the [Coma Wall](https://science.nasa.gov/universe/galaxies/large-scale-structures/) |
+| Cosmic web | 500 million light-years | Approximate scale of [Laniakea](https://apod.nasa.gov/apod/ap140910.html) |
 | Observable universe | 93 billion light-years | Approximate present-day [diameter](https://www.britannica.com/topic/observable-universe) |
 
-A Julian year is 365.25 days of 86,400 seconds. Light travels 299,792.458 km each second. One light-year is therefore 9,460,730,472,580.8 km. Distances on cosmological scales include the expansion of space. The age of the universe cannot be obtained by dividing its present radius by the speed of light.
+A Julian year is 365.25 days of 86,400 seconds. Light travels 299,792.458 km each second. One light-year is therefore 9,460,730,472,580.8 km. Distances on cosmological scales include the expansion of space. The age of the universe cannot be obtained by dividing its present radius by the speed of light. The readout uses a fixed span and a nominal 17 km/s for Voyager. These comparisons ignore the changing expansion rate, gravity, acceleration and the evolution of the objects themselves.
 
 ## Voyager 1
 
@@ -38,6 +40,37 @@ A second query at a one-day cadence covering the same period returned 5,845 samp
 | The next nearest star | 4.246 light-years ÷ Voyager range ≈ 1,548 |
 | The Milky Way shrunk to Earth's diameter | Voyager range ÷ 100,000 light-years × 12,742 km ≈ 34.95 cm |
 | The observable universe across | 93 billion light-years ÷ Voyager range ≈ 33.91 trillion |
+
+## The two flight paths
+
+[tracks.py](../tools/tracks.py) queries Horizons for heliocentric ecliptic J2000 position vectors in kilometers for targets −31 and −32. It samples each spacecraft every three hours for the first three days, weekly through 1989 and at 150-day intervals afterward, with a final point on December 15, 2026. Simplifying the paths retains sharp changes in direction at the planets. The gold path follows Voyager 1. The pale dashed path follows [Voyager 2](https://science.nasa.gov/mission/voyager/voyager-2/).
+
+The map uses the position of Earth at Voyager 1's launch as an origin. Its first projection axis runs toward Voyager 1. The last part of that path is adjusted smoothly to the predicted geocentric range for the viewing date. Voyager 2 follows the fixed historical path. Inner planets begin at launch-era longitudes. Giant planets use the directions of the spacecraft at their encounters. Orbital motion is illustrative and sped up. These positions combine several dates.
+
+The projection preserves the chosen separations to Voyager 1, the Moon, Proxima and Andromeda. Other directions may foreshorten distances. In particular, the flight paths show the changes in direction at the giant planets without predicting where the spacecraft or planets would appear on the sky tonight.
+
+## From satellites to superclusters
+
+| Feature | Adopted scale and source |
+| --- | --- |
+| Earth orbit | The [International Space Station](https://www.nasa.gov/international-space-station/space-station-facts-and-figures/) circles Earth about every 90 minutes. Geostationary satellites are about [35,786 km above the equator](https://www.esa.int/Enabling_Support/Space_Transportation/Types_of_orbits). |
+| Webb | The [James Webb Space Telescope](https://science.nasa.gov/mission/webb/orbit/) orbits the Sun–Earth L2 point, roughly 1.5 million km from Earth. |
+| Kuiper Belt | The [main belt](https://science.nasa.gov/solar-system/kuiper-belt/facts/) lies about 30–50 AU from the Sun. Asteroids and Kuiper Belt objects use representative distributions. |
+| Heliopause | Independent Horizons vectors at the two crossings give about 121.6 AU for [Voyager 1 in 2012](https://www.jpl.nasa.gov/news/nasa-spacecraft-embarks-on-historic-journey-into-interstellar-space/) and 119.0 AU for [Voyager 2 in 2018](https://www.jpl.nasa.gov/news/nasas-voyager-2-probe-enters-interstellar-space/). The surface changes with direction and solar activity. |
+| Oort Cloud | [NASA](https://science.nasa.gov/solar-system/oort-cloud/facts/) places the inner edge around 2,000–5,000 AU and the outer edge around 10,000–100,000 AU. The cloud remains hypothetical. |
+| Local Bubble | A characteristic diameter of about 1,000 light-years follows the radius reported by [Zucker et al.](https://arxiv.org/abs/2201.05124). The gas wall is illustrative. |
+| Orion Arm | The [Sun](https://science.nasa.gov/sun/facts/) lies in a spur about 26,000 light-years from the Galactic center. |
+| Large Magellanic Cloud | About 162,000–163,000 light-years away, consistent with the geometric distance measured by [Pietrzyński et al.](https://arxiv.org/abs/1903.08096). |
+| Local Group and Virgo | Our [group of galaxies](https://science.nasa.gov/universe/galaxies/large-scale-structures/) spans roughly 10 million light-years. [M87](https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-87/) is a representative Virgo Cluster member at about 54 million light-years. |
+| Laniakea and voids | [Tully et al.](https://arxiv.org/abs/1409.0880) describe Laniakea using the motions of galaxies. Surrounding filaments and voids are numerical illustrations of [large-scale structure](https://science.nasa.gov/universe/galaxies/large-scale-structures/). |
+
+## The nearby field and the cosmic web
+
+[stars.py](../tools/stars.py) samples ESA Gaia DR3 sources with measured parallax greater than 40 milliarcseconds and parallax divided by its quoted uncertainty greater than 20. The selected 5,228 sources nominally lie within 25 parsecs. The sample is incomplete, especially for close pairs and bright stars.
+
+The program converts right ascension, declination and inverse parallax to three-dimensional coordinates, rotating the axes so Proxima Centauri lies along the first axis. Each eight-byte record stores three signed coordinates at 400 units per light-year, a color index and a brightness proxy. Proxima has a dedicated marker and is skipped in the point cloud. The map enhances color and brightness and uses depth-dependent parallax for the surrounding stars. It does not represent a sky survey at a single epoch.
+
+[clouds.py](../tools/clouds.py) integrates seeded gas shells. [web.py](../tools/web.py) evolves particles under gravity and [filaments.py](../tools/filaments.py) samples that volume at several scales. Additional stars and galaxy groups are synthesized. The arcs in the model cluster use a singular isothermal sphere lens with weak external shear. They illustrate gravitational lensing without claiming an observed arrangement of sources in Virgo.
 
 ## Images, models and music
 

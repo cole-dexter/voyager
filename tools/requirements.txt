@@ -1,3 +1,4 @@
 # Python 3.11+ for the original soundtrack, particle field and film verification
 numpy==2.3.5
 scipy==1.17.0
+Pillow==13.0.0

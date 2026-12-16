@@ -82,8 +82,9 @@ export function texture(gl, image, repeat = false) {
   return tex
 }
 
-export async function loadImage(src) {
+export async function loadImage(src, priority = 'auto') {
   const image = new Image()
+  image.fetchPriority = priority
   image.src = src
   await image.decode()
   return image
