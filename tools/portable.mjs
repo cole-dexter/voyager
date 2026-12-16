@@ -112,6 +112,8 @@ async function launch(modules, css) {
 }
 
 let html = read('index.html')
+  .replace(/<script type="importmap">[\s\S]*?<\/script>/, '')
+  .replace(/src="app\/main\.js\?[^"]+"/, 'src="app/main.js"')
   .replace(/<meta\s+property="og:[\s\S]*?\/>\s*/g, '')
   .replace(/<meta name="twitter:card"[^>]*>\s*/g, '')
   .replace(/<link rel="(?:modulepreload|preload|stylesheet)"[^>]*>\s*/g, '')

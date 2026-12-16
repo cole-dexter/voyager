@@ -2566,3 +2566,58 @@ a:visited {
     font-size: 1rem;
   }
 }
+
+#story[data-subject='voyager'] #copy {
+  white-space: pre-line;
+  font-variant-numeric: tabular-nums;
+}
+#story[data-subject='voyager'] #value,
+#story[data-subject='earth'] #copy,
+#tracker {
+  font-variant-numeric: tabular-nums;
+}
+#story[data-subject='voyager'] #region {
+  letter-spacing: 0.1em;
+}
+#tracker {
+  margin: 24px 0 16px;
+  padding: 18px 0;
+  border-block: 1px solid #bfdbff32;
+}
+#tracker h3 {
+  margin-top: 0;
+}
+#tracker #epoch {
+  color: var(--gold);
+  font:
+    0.8rem/1.5 Plex,
+    monospace;
+}
+#tracker dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 10px;
+  margin: 14px 0;
+}
+#tracker dd {
+  color: white;
+  text-align: right;
+  margin: 0;
+}
+#returning {
+  color: var(--gold);
+}
+@media (max-width: 380px) {
+  #tracker dl {
+    font-size: 0.84rem;
+  }
+  #story[data-subject='voyager'] .stat {
+    gap: 4px;
+  }
+  #story[data-subject='voyager'] #value {
+    font-size: 0.96rem;
+  }
+  #story[data-subject='voyager'] #measure-name {
+    font-size: 0.8rem;
+  }
+}

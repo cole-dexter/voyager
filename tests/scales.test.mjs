@@ -14,6 +14,7 @@ import {
   spanAt,
   progressAt,
   voyager,
+  tracker,
   lightTime,
   formatSpan,
   LAST,
@@ -142,4 +143,23 @@ test('Launch marker is on the visible part of a unit sphere and moves behind it'
   ratio(Math.hypot(...pos), 1)
   assert.ok(pos[2] > 0.96)
   assert.ok(geoPoint(-80.58, 28.58, -0.236 + 0.5, 0.34, 0.13)[2] < 0)
+})
+
+test('Voyager tracks the Sun independently of Earth’s seasonal approach', () => {
+  const day = 86400000
+  const epoch = Date.UTC(2026, 11, 16)
+  const v = tracker(epoch)
+  // Independent daily Horizons vector table 6, target -31, center 500@10 UT.
+  assert.ok(Math.abs(v.sunKm - 25829283506.5441) < 1)
+  assert.ok(Math.abs(v.sunChange - (25829283506.5441 - 25827824943.55241)) < 1)
+  assert.equal(v.earthChange, voyager(epoch).km - voyager(epoch - day).km)
+  assert.ok(tracker(Date.UTC(2026, 1, 1)).earthChange < 0)
+  for (let t = Date.UTC(2024, 0, 2); t <= Date.UTC(2040, 0, 1); t += day) {
+    const change = tracker(t).sunChange
+    assert.ok(change > 1400000 && change < 1500000)
+  }
+  assert.equal(tracker(epoch, epoch - 7 * day).sunChange, v.sunKm - tracker(epoch - 7 * day).sunKm)
+  assert.equal(tracker(epoch, epoch + day).sunChange, null)
+  assert.equal(tracker(Date.UTC(2041, 0, 1)).sunChange, null)
+  assert.equal(tracker(Date.UTC(2024, 0, 1)).earthChange, null)
 })

@@ -6,6 +6,12 @@ In 1977, Voyager 1 left Earth. Its radio signal now needs about a day to reach u
 
 ![Earth and Voyager 1 at the start of the journey](docs/explorer.jpg)
 
+## Track Voyager 1
+
+[Open Voyager 1](https://voyager.co-dex.io/#voyager) to see the estimated distance from Earth and the Sun update every second. The daily figure shows the change in distance from the Sun over the last 24 hours. Earth's orbital motion can briefly shorten the distance from Earth.
+
+Open **Field notes** with the information button to compare both daily changes and see how far Voyager has moved outward since your previous visit. The browser stores visit timestamps locally when available. Reloads less than 30 minutes apart count as one visit. The estimates use the device clock and bundled NASA JPL Horizons predictions through 2039. The films retain their original reference date.
+
 ## Explore
 
 Select **Take the journey** to fly from Earth to the observable horizon in two minutes. The camera passes through 25 landmarks without stopping. Follow Earth's blue marker and Voyager's gold one. Once they are less than a pixel apart, a single two-color marker follows them out through the galaxy.

@@ -1,4 +1,4 @@
-import { samples } from './horizons.js'
+import { samples, solarSamples } from './horizons.js'
 
 export const AU = 149_597_870.7
 export const C = 299_792.458
@@ -21,7 +21,7 @@ export const smooth = (a, b, x) => {
 
 // Horizons observer quantity 20, not a straight-line extrapolation from a
 // heliocentric speed. The Earth can move faster than Voyager along this axis.
-export function voyager(at = Date.now()) {
+function rangeAt(samples, at) {
   const origin = Date.UTC(2024, 0, 1)
   const step = 4 * 86400
   const end = origin + (samples.length / 2 - 1) * step * 1000
@@ -35,6 +35,23 @@ export function voyager(at = Date.now()) {
     vb = samples[i * 2 + 3]
   const km = mix(a, b, u * u * (3 - 2 * u)) + step * u * (1 - u) * (va * (1 - u) - vb * u)
   return { km, lightSeconds: km / C, date, limited: date !== at }
+}
+
+export function voyager(at = Date.now()) {
+  return rangeAt(samples, at)
+}
+
+// Compare the same two UTC instants in each frame of reference.
+export function tracker(at = Date.now(), since = at - 86400000) {
+  const earth = voyager(at)
+  const sun = rangeAt(solarSamples, at)
+  const valid = !earth.limited && !sun.limited && since < at && !voyager(since).limited
+  return {
+    ...earth,
+    sunKm: sun.km,
+    earthChange: valid ? earth.km - voyager(since).km : null,
+    sunChange: valid ? sun.km - rangeAt(solarSamples, since).km : null,
+  }
 }
 
 export function lightTime(seconds) {

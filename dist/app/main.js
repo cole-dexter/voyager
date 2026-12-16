@@ -1,7 +1,7 @@
 import { Harmonics } from './sound.js'
 import { Scene, layout, portrait } from './scene.js'
 import { launchArc, drawRuler } from './measure.js'
-import { clamp, smooth, lightTime, voyager, spanAt, progressAt, formatSpan } from './scales.js'
+import { clamp, smooth, lightTime, tracker, spanAt, progressAt, formatSpan } from './scales.js'
 import { credits } from './sources.js'
 import {
   journey,
@@ -440,6 +440,8 @@ function syncUI(m, force = forceUI) {
         ? 'Voyager 1 discovered active volcanoes on Jupiter’s moon Io. Jupiter’s gravity also gave the probe the speed it needed to reach Saturn.'
         : item.copy
     )
+    story.dataset.subject = item.id
+    refreshDistance()
     const l = item.name.length
     story.dataset.length = l > 12 ? 'long' : l > 9 ? 'wide' : l > 5 ? 'medium' : 'short'
     document
@@ -756,7 +758,91 @@ sky.addEventListener('webglcontextrestored', () => {
   boot()
 })
 window.addEventListener('resize', resize)
+// Store only a local timestamp. A reload during a visit keeps the previous
+// comparison available. Private browsing can disable storage altogether.
+function previousVisit(now) {
+  const key = 'voyager.visits'
+  try {
+    const [last, earlier] = JSON.parse(localStorage.getItem(key) || '[]')
+    const previous = now - last >= 1800000 ? last : earlier
+    localStorage.setItem(key, JSON.stringify([now, previous]))
+    return Number.isFinite(previous) && previous < now ? previous : null
+  } catch {
+    return null
+  }
+}
+const priorVisit = previousVisit(Date.now())
+const kmText = (km) => Math.round(km).toLocaleString('en-US') + ' km'
+const dateText = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+function refreshDistance(notes = details.open) {
+  if (!notes && item?.id !== 'earth' && item?.id !== 'voyager') return
+  const now = Date.now()
+  const v = tracker(now)
+  const day = dateText.format(v.date)
+  const distance = kmText(v.km)
+  const delay = lightTime(v.lightSeconds)
+  const solar = kmText(v.sunKm)
+  const change = v.sunChange == null ? '' : kmText(v.sunChange)
+  if (item?.id === 'earth' && !v.limited) {
+    setText(
+      'copy',
+      'Voyager 1 left Earth on September 5, 1977. It’s now an estimated ' + distance + ' away.'
+    )
+  } else if (item?.id === 'voyager') {
+    setText('region', (v.limited ? 'Estimate' : 'Live estimate') + ' · ' + day)
+    setText('value', distance)
+    setText(
+      'copy',
+      solar +
+        ' from the Sun\n' +
+        (change ? '+' + change + ' in the last 24 h\n' : '') +
+        'Signal to Earth · ' +
+        delay
+    )
+  }
+  if (!notes) return
+  const stamp = new Date(v.date).toISOString().slice(11, 19)
+  setText('epoch', 'Estimate · ' + day + ' · ' + stamp + ' UTC')
+  setText('earth-km', distance)
+  setText('sun-km', solar)
+  setText('delay', delay)
+  const direction = v.earthChange < 0 ? ' closer to Earth' : ' farther from Earth'
+  setText(
+    'daily',
+    change
+      ? 'Over the last 24 hours, Voyager moved ' +
+          change +
+          ' farther from the Sun and ' +
+          kmText(Math.abs(v.earthChange)) +
+          direction +
+          '.'
+      : 'Showing the nearest available prediction.'
+  )
+  const since = priorVisit && tracker(now, priorVisit).sunChange
+  byId('returning').hidden = !since
+  if (since)
+    setText(
+      'returning',
+      'Since your last visit on ' +
+        dateText.format(priorVisit) +
+        ', Voyager has moved another ' +
+        kmText(since) +
+        ' away from the Sun.'
+    )
+}
+setInterval(() => {
+  if (!document.hidden && !film.open) refreshDistance()
+}, 1000)
 document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    lastRefresh = -Infinity
+    refreshDistance()
+  }
   previous = null
   syncSound()
   invalidate()
@@ -1217,21 +1303,7 @@ byId('about').onclick = () => {
   const s = item
   byId('entry').textContent = s.name
   byId('entry-text').textContent = s.note
-  const v = voyager()
-  const stamp = new Date(v.date).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    timeZone: 'UTC',
-  })
-  byId('signal').textContent =
-    'For ' +
-    stamp +
-    ', NASA JPL Horizons estimates ' +
-    (v.km / 1e9).toFixed(3) +
-    ' billion km from Earth’s center. The one-way light time is ' +
-    lightTime(v.lightSeconds) +
-    '. The explorer interpolates four-day predictions from 2024 through 2039. The film uses December 15, 2026.'
+  refreshDistance(true)
   byId('credits').innerHTML = credits
   details.showModal()
   details.querySelector('.sheet').scrollTop = 0

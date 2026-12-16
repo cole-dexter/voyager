@@ -25,8 +25,16 @@
     <link rel="preload" as="font" href="assets/fonts/inter.woff2" type="font/woff2" crossorigin />
     <link rel="preload" as="font" href="assets/fonts/mono.woff2" type="font/woff2" crossorigin />
     <link rel="preload" as="image" href="assets/posters/0.webp" fetchpriority="high" />
+    <script type="importmap">
+      {
+        "imports": {
+          "./app/scales.js": "./app/scales.js?v=tracker",
+          "./app/horizons.js": "./app/horizons.js?v=tracker"
+        }
+      }
+    </script>
     <link rel="modulepreload" href="app/scene.js" />
-    <link rel="stylesheet" href="app/style.css" />
+    <link rel="stylesheet" href="app/style.css?v=tracker" />
   </head>
   <body>
     <noscript>
@@ -353,6 +361,24 @@
         <h2 id="details-title">A journey of scale</h2>
         <h3 id="entry"></h3>
         <p id="entry-text"></p>
+        <section id="tracker" aria-labelledby="tracker-title">
+          <h3 id="tracker-title">Voyager 1 distances</h3>
+          <p id="epoch"></p>
+          <dl>
+            <dt>From Earth</dt>
+            <dd id="earth-km"></dd>
+            <dt>From the Sun</dt>
+            <dd id="sun-km"></dd>
+            <dt>Radio delay</dt>
+            <dd id="delay"></dd>
+          </dl>
+          <p id="daily"></p>
+          <p id="returning" hidden></p>
+        </section>
+        <p id="signal">
+          NASA JPL Horizons predictions through 2039 update with your clock. Earth’s orbit can bring us
+          closer to Voyager even as it moves farther from the Sun. The film shows December 15, 2026.
+        </p>
         <h3>Using the explorer</h3>
         <p id="instructions">
           Scroll, swipe or pinch to change scale. Drag horizontally to rotate. Double-click or double-tap to
@@ -394,8 +420,6 @@
           One astronomical unit (AU) is about the average distance from Earth to the Sun. A light-year (ly)
           is the distance light travels in one year, about 9.46 trillion km.
         </p>
-        <h3>How far is Voyager 1?</h3>
-        <p id="signal"></p>
         <details>
           <summary>Journey · Widescreen film transcript</summary>
           <p>
@@ -456,6 +480,6 @@
         </details>
       </div>
     </dialog>
-    <script type="module" src="app/main.js"></script>
+    <script type="module" src="app/main.js?v=tracker"></script>
   </body>
 </html>

@@ -281,6 +281,42 @@ async function ruler(page) {
   await page.locator('#compare').click()
   await page.waitForSelector('#app.scale')
 }
+async function dailyDistance() {
+  const page = await open(390, 844, { fallback: true, phone: true, hash: '#voyager' })
+  const text = (id) => page.locator('#' + id).innerText()
+  const original = await text('value')
+  await page.waitForFunction((n) => document.querySelector('#value').innerText !== n, original)
+  await page.clock.setFixedTime(new Date('2026-02-01T00:00:00Z'))
+  await page.evaluate(() => {
+    localStorage.setItem('voyager.visits', JSON.stringify([Date.parse('2026-01-25')]))
+  })
+  await page.reload()
+  await page.waitForSelector('#app.mapped')
+  assert.equal(await text('value'), '25,433,379,822 km')
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await screen(page, 'daily-' + width)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.locator('#about').click()
+  assert.match(await text('daily'), /closer to Earth/)
+  assert.match(await text('returning'), /25 Jan 2026/)
+  await page.screenshot({ path: folder + '/tracker.jpg' })
+  await page.clock.setFixedTime(new Date('2026-12-15T00:00:00Z'))
+  await page.waitForFunction(() =>
+    document.querySelector('#daily').textContent.includes('farther from Earth')
+  )
+  assert.equal(await text('earth-km'), '25,946,274,149 km')
+  assert.match(await text('epoch'), /15 Dec 2026/)
+  await page.locator('#details .close').click()
+  assert.equal(await text('value'), await page.locator('#earth-km').textContent())
+  await page.close()
+  console.log('Verified live updates, returning visits, and both Earth range directions')
+}
 async function flow() {
   const page = await open(1280, 800, { fallback: true })
   const press = async (key, destination) => {
@@ -290,7 +326,7 @@ async function flow() {
   await page.locator('#probe-tag').click()
   await at(page, 'voyager')
   await page.waitForURL(base + '#voyager')
-  assert.match(await page.locator('#value').innerText(), /billion km/)
+  assert.match(await page.locator('#value').innerText(), /^[0-9,]+ km$/)
   await page.locator('#in').click()
   await at(page, 'kuiper')
   await page.locator('#out').click()
@@ -1116,6 +1152,7 @@ try {
   if (actions.includes('gpu')) await accelerated()
   if (actions.includes('tour')) await autoZoom()
   if (!actions.length || actions.includes('accessibility')) await accessibility()
+  if (!portable && (!actions.length || actions.includes('daily'))) await dailyDistance()
   if (!actions.length || actions.includes('flow')) await flow()
   if (!actions.length || actions.includes('share')) await share()
   if (!actions.length || actions.includes('touch')) await touch()
