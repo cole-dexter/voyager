@@ -780,8 +780,16 @@ const dateText = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
 })
 function refreshDistance(notes = details.open) {
-  if (!notes && item?.id !== 'earth' && item?.id !== 'voyager') return
+  const onTracker = item?.id === 'earth' || item?.id === 'voyager'
+  const progress = byId('visit-progress')
+  if (!onTracker) progress.hidden = true
+  if (!notes && !onTracker) return
   const now = Date.now()
+  const since = priorVisit && tracker(now, priorVisit).sunChange
+  if (onTracker) {
+    progress.hidden = !since
+    if (since) setText('visit-km', '+' + kmText(since))
+  }
   const v = tracker(now)
   const day = dateText.format(v.date)
   const distance = kmText(v.km)
@@ -823,7 +831,6 @@ function refreshDistance(notes = details.open) {
           '.'
       : 'Showing the nearest available prediction.'
   )
-  const since = priorVisit && tracker(now, priorVisit).sunChange
   byId('returning').hidden = !since
   if (since)
     setText(

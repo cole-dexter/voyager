@@ -34,7 +34,7 @@
       }
     </script>
     <link rel="modulepreload" href="app/scene.js" />
-    <link rel="stylesheet" href="app/style.css?v=tracker" />
+    <link rel="stylesheet" href="app/style.css?v=visit" />
   </head>
   <body>
     <noscript>
@@ -166,6 +166,11 @@
           <p class="copy" id="copy">
             On September 5, 1977, Voyager 1 left this blue planet. Nothing built by humans has ever traveled
             farther.
+          </p>
+          <p id="visit-progress" hidden>
+            <span>Since your last visit</span>
+            <strong id="visit-km"></strong>
+            <span class="sr-only">farther from the Sun</span>
           </p>
         </article>
         <div class="actions">
@@ -480,6 +485,6 @@
         </details>
       </div>
     </dialog>
-    <script type="module" src="app/main.js?v=tracker"></script>
+    <script type="module" src="app/main.js?v=visit"></script>
   </body>
 </html>

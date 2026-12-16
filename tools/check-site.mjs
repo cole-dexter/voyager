@@ -190,6 +190,7 @@ async function screen(page, name) {
       '#sound',
       '#distance',
       '#copy',
+      '#visit-progress',
       '#home',
       '#tour',
       '#span',
@@ -207,6 +208,8 @@ async function screen(page, name) {
         error.push(sel + ' offscreen')
     }
     for (const [a, b] of [
+      ['#visit-progress', '#tour'],
+      ['#visit-progress', '#watch'],
       ['#watch', '#guide'],
       ['#watch', '#readout'],
       ['#watch', '#labels'],
@@ -284,6 +287,7 @@ async function ruler(page) {
 async function dailyDistance() {
   const page = await open(390, 844, { fallback: true, phone: true, hash: '#voyager' })
   const text = (id) => page.locator('#' + id).innerText()
+  assert.ok(await page.locator('#visit-progress').isHidden())
   const original = await text('value')
   await page.waitForFunction((n) => document.querySelector('#value').innerText !== n, original)
   await page.clock.setFixedTime(new Date('2026-02-01T00:00:00Z'))
@@ -293,13 +297,35 @@ async function dailyDistance() {
   await page.reload()
   await page.waitForSelector('#app.mapped')
   assert.equal(await text('value'), '25,433,379,822 km')
+  assert.ok(await page.locator('#visit-progress').isVisible())
+  assert.equal(await text('visit-km'), '+10,210,520 km')
   for (const [width, height] of [
     [320, 568],
+    [360, 640],
+    [844, 390],
     [390, 844],
     [1440, 900],
   ]) {
     await page.setViewportSize({ width, height })
+    // Wait for the map to resize and the outgoing rail labels to fade.
+    await page.waitForFunction(() => document.querySelector('#marks').width === innerWidth)
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('.stop-button.hide-label span')].every(
+        (el) => getComputedStyle(el).opacity === '0'
+      )
+    )
     await screen(page, 'daily-' + width)
+    await page.locator('#home').click()
+    await at(page, 'earth')
+    assert.ok(await page.locator('#visit-progress').isVisible())
+    assert.equal(await text('visit-km'), '+10,210,520 km')
+    await screen(page, 'return-' + width)
+    await page.keyboard.press('ArrowRight')
+    await page.waitForSelector('#visit-progress', { state: 'hidden' })
+    await page.evaluate(() => {
+      location.hash = 'voyager'
+    })
+    await page.waitForSelector('#story[data-subject=voyager] #visit-progress')
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await page.locator('#about').click()
