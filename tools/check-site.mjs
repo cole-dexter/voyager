@@ -122,6 +122,16 @@ async function open(
       errors.push('External request ' + url.href.slice(0, 150))
       return route.abort()
     }
+    // Cloudflare can add its Web Analytics script on the custom domain.
+    // Keep test traffic out of analytics and verify playback without it.
+    if (
+      !server &&
+      appURL.hostname === 'voyager.co-dex.io' &&
+      url.origin === 'https://static.cloudflareinsights.com' &&
+      url.pathname.startsWith('/beacon.min.js') &&
+      route.request().resourceType() === 'script'
+    )
+      return route.abort('blockedbyclient')
     if (url.origin !== appURL.origin || !url.pathname.startsWith(appURL.pathname)) {
       errors.push('Request outside the project path: ' + url.href.slice(0, 150))
       return route.abort()

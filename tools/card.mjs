@@ -1,10 +1,11 @@
-// A 1.91:1 link preview rendered with the Earth and NASA spacecraft from the film.
+// Render the link preview or the full-HD film cover with the site's own 3D scene.
 import { openRenderer, writeFrame } from './offline.mjs'
-const { page, browser } = await openRenderer(2400, 1260)
+const wide = process.argv.includes('--tour')
+const { page, browser } = await openRenderer(2400, wide ? 1350 : 1260)
 try {
   await writeFrame(
     page,
-    async () => {
+    async (wide) => {
       await Promise.all(
         [
           ['Inter', 'inter', '300 800'],
@@ -18,17 +19,19 @@ try {
       scene.subject(0, { x: 2240, y: 1780, r: 1280, spin: -0.22, tilt: 0.29, roll: 0.55 })
       scene.subject(3, { x: 1660, y: 556, r: 594, pitch: 0.627, yaw: 1.38, roll: 0.655, subtle: 0 })
       const result = document.createElement('canvas')
-      result.width = 1200
-      result.height = 630
+      result.width = wide ? 1920 : 1200
+      result.height = wide ? 1080 : 630
       const ctx = result.getContext('2d')
       ctx.imageSmoothingQuality = 'high'
-      ctx.drawImage(canvas, 0, 0, 1200, 630)
+      ctx.drawImage(canvas, 0, 0, result.width, result.height)
+      if (wide) ctx.scale(1.6, 1.6)
       const fade = ctx.createLinearGradient(0, 0, 720, 0)
       fade.addColorStop(0, '#010614ac')
       fade.addColorStop(0.65, '#0106134e')
       fade.addColorStop(1, '#01061300')
       ctx.fillStyle = fade
-      ctx.fillRect(0, 0, 720, 630)
+      ctx.fillRect(0, 0, 720, wide ? 675 : 630)
+      if (wide) ctx.translate(0, 22.5)
       ctx.fillStyle = '#ffc281'
       ctx.fillRect(76, 169, 43, 2)
       ctx.font = '400 17px Plex'
@@ -69,8 +72,8 @@ try {
       }
       return result.toDataURL('image/jpeg', 0.954)
     },
-    null,
-    'dist/assets/share.jpg'
+    wide,
+    wide ? '.render/Voyager-Journey-cover.jpg' : 'dist/assets/share.jpg'
   )
 } finally {
   await browser.close()

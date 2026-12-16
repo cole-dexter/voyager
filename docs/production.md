@@ -78,6 +78,8 @@ python3 tools/tour-score.py
 node tools/render.mjs --tour --fps 30 --png --resume
 bash tools/export-film.sh tour
 python3 tools/check-film.py --tour
+node tools/card.mjs --tour
+python3 tools/posting-kit.py --tour
 ```
 
 After setup, `npm run film:tour` runs the full production sequence. The 3,600 lossless frames live in `.render/journey-frames/`. Use a fresh directory if the timing, content or rendering code changes. To encode just one copy, run `bash tools/export-film.sh tour-web` or `bash tools/export-film.sh tour-master`.
@@ -87,6 +89,7 @@ After setup, `npm run film:tour` runs the full production sequence. The 3,600 lo
 | `dist/assets/journey.mp4` | Default player film at 1920 × 1080, 30 fps, two-pass H.264 averaging 5,480 kb/s with 192 kb/s AAC stereo |
 | `.render/Voyager-Journey.mp4` | High-quality 1080p30 master with 256 kb/s AAC stereo |
 | `dist/assets/journey.vtt` | 26 timed cues for browsers with WebVTT support |
+| `.render/Voyager-Journey-posting-kit.zip` | Master, 16:9 cover, link preview, [suggested post with chapters and credits](journey-post.txt), English SRT and WebVTT |
 
 The exporter samples the visible words at 30 fps to make the captions and embeds a selectable English track in both MP4s. Players with chapter navigation can jump to the nine main landmarks or to **One pixel** at 59.7 seconds, just before Earth and Voyager merge. All ten chapters begin on keyframes. On a 1920 × 1080 display the markers meet about 65 seconds into the journey. On other screens the interactive caption follows the actual pixel crossing.
 

@@ -10,6 +10,12 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1] / "dist"
 FILM = ROOT / "assets/journey.mp4"
+HEADERS = {
+    "User-Agent": "VoyagerDeploymentCheck/1.0 (+https://github.com/cole-dexter/voyager)",
+    # Request the original asset, without the zone's HTML analytics injection.
+    "Accept": "*/*",
+    "Accept-Encoding": "identity",
+}
 MIME = {
     ".mp4": {"video/mp4"},
     ".html": {"text/html"},
@@ -30,7 +36,7 @@ def check_files(base, suffix, files):
     def fetch(path):
         asset = path.relative_to(ROOT).as_posix()
         url = base + ("" if asset == "index.html" else quote(asset)) + suffix
-        req = Request(url, headers={"Accept-Encoding": "identity"})
+        req = Request(url, headers=HEADERS)
         with urlopen(req, timeout=120) as response, path.open("rb") as local:
             assert response.status == 200, response.status
             mime = response.headers.get_content_type()
@@ -58,7 +64,7 @@ def check_seeking(url):
         etag = '"' + sha256(local) + '"'
 
     def query(status, method="GET", **headers):
-        request = Request(url, method=method, headers={"Accept-Encoding": "identity", **headers})
+        request = Request(url, method=method, headers={**HEADERS, **headers})
         try:
             response = urlopen(request, timeout=60)
         except HTTPError as error:

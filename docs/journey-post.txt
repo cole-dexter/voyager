@@ -1,0 +1,17 @@
+Voyager 1 has been flying for 49 years. How far do you have to zoom out before that entire trip fits inside one pixel?
+
+Follow the gold dot. At 1:05, it merges with Earth's blue dot. We haven't even reached the nearest star beyond the Sun.
+
+Pause anywhere to look around at https://voyager.co-dex.io/
+
+0:00 Earth and the Moon
+0:24 The Sun and the giant planets
+0:43 Voyager 1, a light-day away
+0:59 When 49 years fit inside one pixel
+1:16 Our corner of the Milky Way
+1:35 Andromeda and the Local Group
+1:47 The cosmic web and the observable universe
+
+#Voyager1 #Space #Astronomy
+
+Distance estimated for December 15, 2026 using NASA JPL Horizons. Nearby star data from ESA Gaia and DPAC. Spacecraft and sky by NASA, NASA SVS and LRO/ASU. Galaxy imagery by NASA/JPL-Caltech, R. Hurt (SSC/Caltech) and GALEX. Planet textures adapted from Solar System Scope (https://www.solarsystemscope.com/textures/) under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Original animation, cosmic web simulation and music for Voyager.
