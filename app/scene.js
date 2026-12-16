@@ -16,11 +16,11 @@ import { makeProbe } from './probe.js'
 import { clamp, smooth, mix } from './scales.js'
 
 export class Scene {
-  constructor(canvas, { capture = false, compact = false } = {}) {
+  constructor(canvas, { capture = false, compact = false, transparent = false } = {}) {
     this.canvas = canvas
     this.capture = capture
     const gl = (this.gl = canvas.getContext('webgl2', {
-      alpha: false,
+      alpha: transparent,
       antialias: true,
       powerPreference: 'high-performance',
       preserveDrawingBuffer: capture,
@@ -77,15 +77,17 @@ export class Scene {
       })
     )
   }
-  async init() {
-    await this.load(['day', 'clouds', 'night', 'sky', 'probe'])
+  async init({ probe = true } = {}) {
+    const keys = ['day', 'clouds', 'night', 'sky']
+    if (probe) keys.push('probe')
+    await this.load(keys)
   }
-  async rest() {
+  async rest({ web = true } = {}) {
     this.deep = new Deep(this)
     this.cluster = makeCluster(this.gl)
     await Promise.all([
       this.load(['moon', 'sun', 'spiral', 'andromeda', 'saturn', 'rings', 'jupiter']),
-      this.deep.load(),
+      web ? this.deep.load() : null,
     ])
   }
 
@@ -265,6 +267,19 @@ export class Scene {
           red: +(k === 4),
         })
         break
+      case 9:
+      case 10: {
+        const saturn = k === 10
+        this.giant({
+          ...props,
+          r: saturn ? 0.74 * r : r,
+          saturn,
+          spin: (saturn ? 0.32 : -0.14) + t * 0.003 + orbit[0] / (2 * Math.PI),
+          tilt: (saturn ? 0.437 : 0.19) + orbit[1],
+          roll: saturn ? -0.357 : 0.139,
+        })
+        break
+      }
       case 3: {
         const sunx = x - r * 1.05,
           suny = y + r * 0.475

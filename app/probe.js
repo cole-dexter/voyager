@@ -95,6 +95,7 @@ void main() {
 // nodes share a translation. The hidden fourth node is the source pivot.
 export async function makeProbe(gl) {
   const response = await fetch(new URL('../assets/models/voyager.glb', import.meta.url))
+  if (!response.ok) throw new Error('Spacecraft model unavailable')
   const data = await response.arrayBuffer()
   const length = new DataView(data).getUint32(12, true)
   const glb = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 20, length)))

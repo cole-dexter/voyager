@@ -181,8 +181,8 @@ export function landmarks(at) {
 
 export const LAST = 8
 
-// The slider gives each chapter equal room. Within it every equal increment
-// multiplies distance by the same amount. At a stop the ruler spans its stated km.
+// Convert between physical spans and the original nine ruler/portrait keys.
+// The continuous timeline uses logSpan instead. Keep old #scale links valid.
 export function spanAt(stops, progress) {
   const p = clamp(progress, 0, stops.length - 1)
   const i = Math.min(Math.floor(p), stops.length - 2)
