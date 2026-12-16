@@ -1,9 +1,10 @@
 /**
- * Offline browser regression checks. Only checked-in files are served by the
- * route handler, and all assets are isolated from the network.
+ * Isolated browser regression checks. Serve the distribution at the same
+ * subpath as GitHub Pages, or stream one portable document over loopback.
  */
 import { createRequire } from 'node:module'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import assert from 'node:assert/strict'
@@ -16,7 +17,6 @@ const find = (id) => route.items.find((s) => s.id === id)
 const { chromium, webkit } = createRequire(import.meta.url)('playwright')
 const useWebKit = process.env.BROWSER_ENGINE === 'webkit'
 const portable = process.env.PORTABLE
-const base = 'https://app.invalid/'
 const site = fileURLToPath(new URL('../dist/', import.meta.url))
 const executablePath =
   process.env.CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
@@ -35,6 +35,23 @@ const browser = useWebKit
         '--disable-dev-shm-usage',
       ],
     })
+// Stream the single-file edition over loopback. Both embedded videos together
+// can exceed the Chromium protocol message limit for route.fulfill.
+let server
+let base = 'https://app.invalid/voyager/'
+if (portable) {
+  assert.ok(existsSync(portable), 'Missing portable file: ' + portable)
+  server = createServer((req, res) => {
+    if (req.url !== '/' || req.method !== 'GET') return res.writeHead(404).end()
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+    createReadStream(portable).pipe(res)
+  })
+  await new Promise((resolve, reject) => {
+    server.once('error', reject).listen(0, '127.0.0.1', resolve)
+  })
+  base = 'http://127.0.0.1:' + server.address().port + '/'
+}
+const appURL = new URL(base)
 const folder = (useWebKit ? '.render/wpe' : '.render/screens') + (portable ? '-portable' : '')
 mkdirSync(folder, { recursive: true })
 const errors = []
@@ -75,21 +92,23 @@ async function open(
     if (['warning', 'error'].includes(m.type()) && !m.text().includes('GPU stall'))
       console.log(m.text().slice(0, 200))
   })
-  if (portable && !useWebKit) await page.context().setOffline(true)
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url())
-    if (url.protocol === 'blob:' && url.origin === 'https://app.invalid') return route.continue()
+    if (url.protocol === 'blob:' && url.origin === appURL.origin) return route.continue()
     if (portable) {
-      // Fulfill only the main document, including reloads. A dependency on
-      // any other asset or network request fails the standalone test.
-      if (url.href.split('#')[0] === base && route.request().isNavigationRequest())
-        return route.fulfill({ path: portable, contentType: 'text/html; charset=utf-8' })
+      // Allow only the local document, including reloads. Fail all other
+      // requests so the test can't silently depend on a network or sidecar.
+      if (url.href.split('#')[0] === base && route.request().isNavigationRequest()) return route.continue()
       errors.push('External request ' + url.href.slice(0, 150))
       return route.abort()
     }
-    if (url.hostname !== 'app.invalid') return route.abort()
+    if (url.origin !== appURL.origin || !url.pathname.startsWith(appURL.pathname)) {
+      errors.push('Request outside the project path: ' + url.href.slice(0, 150))
+      return route.abort()
+    }
     if (onRequest) await onRequest(url.pathname)
-    const file = path.join(site, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname))
+    const relative = url.pathname.slice(appURL.pathname.length)
+    const file = path.join(site, relative ? decodeURIComponent(relative) : 'index.html')
     if (!file.startsWith(site) || !existsSync(file)) {
       errors.push(url.pathname)
       return route.fulfill({ status: 404 })
@@ -902,6 +921,7 @@ try {
     await app.close()
   }
 } finally {
+  server?.close()
   await browser.close()
 }
 assert.equal(errors.length, 0, errors.join('\n'))

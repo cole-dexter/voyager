@@ -62,9 +62,9 @@ CHROMIUM=/usr/bin/chromium npm run check:browser
 node tools/check-site.mjs gpu tour
 ```
 
-Numerical tests only need Node.js. The browser checks use Playwright, a Chromium build with H.264 and AAC support, and software WebGL. Set `CHROMIUM` to your browser executable if needed. Tests intercept requests locally, exercise gestures, accessibility, graphics and media, and save screenshots to `.render/screens/`. The optional GPU check exercises the accelerated rendering path at every landmark. The real-time tour check watches a full pass, checks every landmark and tests replay.
+Numerical tests only need Node.js. The browser checks use Playwright, a Chromium build with H.264 and AAC support, and software WebGL. Set `CHROMIUM` to your browser executable if needed. Tests serve the checkout locally under the same `/voyager/` path as GitHub Pages, exercise gestures, accessibility, graphics and media, and save screenshots to `.render/screens/`. The optional GPU check exercises the accelerated rendering path at every landmark. The real-time tour check watches a full pass, checks every landmark and tests replay.
 
-Install Playwright WebKit with `npx playwright install webkit` and run `npm run check:webkit` for a second engine. To test the portable version, run `PORTABLE=.render/Voyager-offline.html node tools/check-site.mjs media flow desktop`. The browser runs with separate downloads blocked and compares the movie it saves with the checkout.
+Install Playwright WebKit with `npx playwright install webkit` and run `npm run check:webkit` for a second engine. To test the portable version, run `npm run portable` followed by `PORTABLE=.render/Voyager-offline.html node tools/check-site.mjs media flow share desktop`. The test streams only that HTML document over a temporary loopback connection, blocks external requests and checks the downloaded movie byte for byte.
 
 ## Publish on GitHub Pages
 
