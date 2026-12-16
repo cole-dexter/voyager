@@ -80,7 +80,9 @@ bash tools/export-film.sh tour
 python3 tools/check-film.py --tour
 ```
 
-After setup, `npm run film:tour` runs the production steps in that sequence. The exporter samples the visible words at the master frame rate to make `.render/journey.vtt`, then embeds a selectable English caption track in `.render/Voyager-Journey.mp4`. The extra master stays outside the site's downloads. Use the [journey link](https://cole-dexter.github.io/voyager/#journey) to play the interactive version. With reduced motion enabled, use the play button to start.
+After setup, `npm run film:tour` runs the production steps in that sequence. The exporter samples the visible words at the master frame rate to make `.render/journey.vtt`, then embeds a selectable English caption track in `.render/Voyager-Journey.mp4`. The film includes ten chapters. Players with chapter navigation can jump to the nine main landmarks or to **One pixel** at 44.8 seconds, just before Earth and Voyager merge. Each chapter begins on a keyframe.
+
+The extra master stays outside the site's downloads. Use the [journey link](https://cole-dexter.github.io/voyager/#journey) to play the interactive version. With reduced motion enabled, use the play button to start.
 
 ## Verification
 

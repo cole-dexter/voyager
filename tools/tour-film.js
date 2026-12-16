@@ -40,7 +40,7 @@ export function tourFrame(t) {
   const cue = tourCaption(route, path, t, m.ref, chapter)
   const item = route.items.find((s) => s.caption === cue.text)
   const tag = item ? (metrics[item.id] ?? item.tag) : metrics.dark
-  return { m, cue, tag }
+  return { m, cue, tag, item }
 }
 
 export async function prepareTour(scene) {

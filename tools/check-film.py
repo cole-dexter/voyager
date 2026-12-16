@@ -13,13 +13,37 @@ from pathlib import Path
 import numpy as np
 
 
+def verify_navigation(file, chapters, duration):
+    """Check the playable chapter index and the actual muxed subtitle track."""
+    packets = json.loads(subprocess.check_output([
+        "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_packets",
+        "-show_entries", "packet=pts_time,flags", "-of", "json", file
+    ]))["packets"]
+    keys = [float(pkt["pts_time"]) for pkt in packets if "K" in pkt["flags"]]
+    assert len(chapters) == 10
+    assert chapters[4]["tags"]["title"] == "One pixel"
+    last = 0
+    for chapter in chapters:
+        start, end = float(chapter["start_time"]), float(chapter["end_time"])
+        assert start == last and end > start
+        assert min(abs(t - start) for t in keys) < 0.001, chapter["tags"]["title"]
+        last = end
+    assert last == duration
+    captions = subprocess.check_output([
+        "ffmpeg", "-v", "error", "-i", file, "-map", "0:s:0", "-f", "webvtt", "-"
+    ], text=True)
+    assert captions.count(" --> ") == 26
+    assert "Earth and Voyager 1 now fit inside one pixel." in captions
+    print("  10 chapters aligned with keyframes, 26 English captions")
+
+
 def analyse(file, fps, tour=False):
     duration = 90 if tour else 36
     width, height = (1920, 1080) if tour else (1080, 1920)
     print(file, flush=True)
     meta = json.loads(
         subprocess.check_output(
-            ["ffprobe", "-v", "error", "-of", "json", "-show_format", "-show_streams", file]
+            ["ffprobe", "-v", "error", "-of", "json", "-show_format", "-show_streams", "-show_chapters", file]
         )
     )
     streams = {s["codec_type"]: s for s in meta["streams"]}
@@ -35,6 +59,8 @@ def analyse(file, fps, tour=False):
     if tour:
         assert streams["subtitle"]["codec_name"] == "mov_text"
         assert streams["subtitle"]["tags"]["language"] == "eng"
+        assert float(streams["subtitle"]["duration"]) == duration
+        verify_navigation(file, meta["chapters"], duration)
     with open(file, "rb") as movie:
         head = movie.read(2**20)
     assert 0 < head.find(b"moov") < head.find(b"mdat"), "Move metadata before the video data"

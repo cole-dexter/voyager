@@ -43,9 +43,12 @@ a=(-c:a aac -ar 48000 -ac 2)
 
 if [[ $mode == tour ]]; then
   mkdir -p "$(dirname "$master")"
+  # Chapter times round to milliseconds. Bias by 1 ms so FFmpeg picks
+  # the first frame of the new cue even if its timestamp rounded up.
   ffmpeg "${base[@]}" -framerate 30 -start_number 0 -i "$frames/f%05d.png" -i .render/journey.wav \
-    -i .render/journey.vtt -map 0:v -map 1:a -map 2:s -t 90 "${color[@]}" "${v[@]}" \
-    -level:v 4.1 -g 60 -crf 15 -maxrate 32M -bufsize 48M -af volume=-0.65dB \
+    -i .render/journey.vtt -f ffmetadata -i .render/journey.ffmeta \
+    -map 0:v -map 1:a -map 2:s -map_chapters 3 -t 90 "${color[@]}" "${v[@]}" \
+    -level:v 4.1 -g 60 -force_key_frames:v chapters-0.001 -crf 15 -maxrate 32M -bufsize 48M -af volume=-0.65dB \
     "${a[@]}" -b:a 256k -c:s mov_text -metadata:s:s:0 language=eng -disposition:s:0 0 "${tag[@]}" "$master"
   echo "Widescreen journey saved to $master"
   exit 0
