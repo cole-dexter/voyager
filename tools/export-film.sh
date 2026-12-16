@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Encode the lossless capture and original score.
-# MODE can be social, web, both or tour. Override MASTER, PLAYER or FRAMES to make a separate edition.
+# MODE can be social, web, both, tour, tour-web or tour-master. Override MASTER, PLAYER or FRAMES to make a separate edition.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${1:-both}
@@ -13,15 +13,16 @@ case "$mode" in
     name='How far is Voyager 1?'
     [[ -s .render/score.wav ]] || { echo 'Run tools/export-audio.sh first.' >&2; exit 1; }
     ;;
-  tour)
-    frames=${FRAMES:-.render/tour-frames}
+  tour|tour-web|tour-master)
+    frames=${FRAMES:-.render/journey-frames}
     master=${MASTER:-.render/Voyager-Journey.mp4}
-    count=2700
+    player=${PLAYER:-dist/assets/journey.mp4}
+    count=3600
     name='Voyager — A Journey of Scale'
     [[ -s .render/journey.wav ]] || { echo 'Run python3 tools/tour-score.py first.' >&2; exit 1; }
     node tools/tour-captions.mjs
     ;;
-  *) echo 'Choose social, web, both or tour.' >&2; exit 2 ;;
+  *) echo 'Choose social, web, both, tour, tour-web or tour-master.' >&2; exit 2 ;;
 esac
 for (( i=0; i<count; ++i )); do
   printf -v frame '%s/f%05d.png' "$frames" "$i"
@@ -41,16 +42,33 @@ tag=(-metadata "title=$name" -metadata "description=$description" -metadata "com
 v=(-c:v libx264 -preset slow -tune film -profile:v high -refs 4 -threads 4 -x264-params 'aq-mode=3:aq-strength=0.93')
 a=(-c:a aac -ar 48000 -ac 2)
 
-if [[ $mode == tour ]]; then
-  mkdir -p "$(dirname "$master")"
+if [[ $mode == tour* ]]; then
+  input=(-framerate 30 -start_number 0 -i "$frames/f%05d.png" -i .render/journey.wav
+         -i .render/journey.vtt -f ffmetadata -i .render/journey.ffmeta)
   # Chapter times round to milliseconds. Bias by 1 ms so FFmpeg picks
   # the first frame of the new cue even if its timestamp rounded up.
-  ffmpeg "${base[@]}" -framerate 30 -start_number 0 -i "$frames/f%05d.png" -i .render/journey.wav \
-    -i .render/journey.vtt -f ffmetadata -i .render/journey.ffmeta \
-    -map 0:v -map 1:a -map 2:s -map_chapters 3 -t 90 "${color[@]}" "${v[@]}" \
-    -level:v 4.1 -g 60 -force_key_frames:v chapters-0.001 -crf 15 -maxrate 32M -bufsize 48M -af volume=-0.65dB \
-    "${a[@]}" -b:a 256k -c:s mov_text -metadata:s:s:0 language=eng -disposition:s:0 0 "${tag[@]}" "$master"
-  echo "Widescreen journey saved to $master"
+  picture=(-map 0:v -map_chapters 3 -t 120 "${color[@]}" "${v[@]}"
+           -level:v 4.1 -g 60 -force_key_frames:v chapters-0.001)
+  finish=(-map 1:a -map 2:s -af volume=-0.5dB "${a[@]}" -c:s mov_text
+          -metadata:s:s:0 language=eng -disposition:s:0 0 "${tag[@]}")
+  if [[ $mode != tour-master ]]; then
+    # Two-pass allocation favors busy star fields while keeping a full
+    # 1080p file below the GitHub per-file limit. Publish atomically.
+    mkdir -p "$(dirname "$player")"
+    web=(-b:v 5480k -maxrate 12500k -bufsize 21500k -passlogfile .render/tour-web)
+    ffmpeg "${base[@]}" "${input[@]}" "${picture[@]}" "${web[@]}" -pass 1 -an -sn -f null /dev/null
+    ffmpeg "${base[@]}" "${input[@]}" "${picture[@]}" "${web[@]}" -pass 2 \
+      "${finish[@]}" -b:a 192k -f mp4 "$player.part"
+    mv "$player.part" "$player"
+    cp .render/journey.vtt "$(dirname "$player")/journey.vtt"
+    echo "Site journey saved to $player"
+  fi
+  if [[ $mode != tour-web ]]; then
+    mkdir -p "$(dirname "$master")"
+    ffmpeg "${base[@]}" "${input[@]}" "${picture[@]}" -crf 15 -maxrate 32M -bufsize 48M \
+      "${finish[@]}" -b:a 256k "$master"
+    echo "Widescreen master saved to $master"
+  fi
   exit 0
 fi
 if [[ $mode != web ]]; then

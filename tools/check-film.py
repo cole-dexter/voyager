@@ -38,7 +38,7 @@ def verify_navigation(file, chapters, duration):
 
 
 def analyse(file, fps, tour=False):
-    duration = 90 if tour else 36
+    duration = 120 if tour else 36
     width, height = (1920, 1080) if tour else (1080, 1920)
     print(file, flush=True)
     meta = json.loads(
@@ -64,6 +64,8 @@ def analyse(file, fps, tour=False):
     with open(file, "rb") as movie:
         head = movie.read(2**20)
     assert 0 < head.find(b"moov") < head.find(b"mdat"), "Move metadata before the video data"
+    if tour and Path(file).name == "journey.mp4":
+        assert Path(file).stat().st_size < 100 * 1024**2, "Player copy exceeds the GitHub blob limit"
     if fps == 30 and not tour:
         assert Path(file).stat().st_size < 24 * 1024**2, "Player copy exceeds its asset budget"
 
@@ -134,12 +136,12 @@ def analyse(file, fps, tour=False):
 
 if __name__ == "__main__":
     parser = ArgumentParser()
-    parser.add_argument("--tour", action="store_true", help="Verify the 90-second presentation")
+    parser.add_argument("--tour", action="store_true", help="Verify the two-minute widescreen film")
     parser.add_argument("--web", action="store_true", help="Verify only a 30 fps vertical copy")
     parser.add_argument("files", nargs="*")
     args = parser.parse_args()
     if args.tour:
-        for file in args.files or [".render/Voyager-Journey.mp4"]:
+        for file in args.files or [".render/Voyager-Journey.mp4", "dist/assets/journey.mp4"]:
             analyse(file, 30, tour=True)
     elif args.web:
         for file in args.files or ["dist/assets/voyager.mp4"]:

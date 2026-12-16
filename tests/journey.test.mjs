@@ -48,7 +48,8 @@ test('A single logarithmic scale spans Earth through the observable horizon', ()
   assert.equal(spanKm(0), EARTH)
 })
 
-test('The 90-second route never stops between chapters or changes speed abruptly at a key', () => {
+test('The two-minute route never stops between chapters or changes speed abruptly at a key', () => {
+  assert.equal(DURATION, 120)
   let last = -1
   for (let i = 0; i <= DURATION * 60; i++) {
     const t = i / 60,
@@ -197,7 +198,7 @@ test('Pause and resume keep the exact position, including between landmarks', ()
   near(flight.t, 34.442)
   flight.tick(0.12)
   near(flight.z, path.at(34.562))
-  assert.equal(flight.tick(56), true)
+  assert.equal(flight.tick(DURATION - 34), true)
   near(flight.z, LIMIT)
   assert.equal(flight.playing, false)
   flight.play()
@@ -222,7 +223,7 @@ test('The guided reveal agrees with the one-pixel crossing on phones and large d
     const { ref } = camera({ w, h, z: 0, range })
     const crossing = path.inverse(logSpan(range * ref))
     let visible = 0
-    for (let i = 41 * 60; i < 55 * 60; i++) {
+    for (let i = 54 * 60; i < 74 * 60; i++) {
       const t = i / 60,
         z = path.at(t)
       const cue = tourCaption(route, path, t, ref, chapterAt(items, z))
@@ -232,7 +233,7 @@ test('The guided reveal agrees with the one-pixel crossing on phones and large d
       }
       if (cue.text.startsWith('Watch')) assert.ok(t < crossing)
     }
-    assert.ok(visible >= 95, 'Too little time to read the reveal at ' + w + 'px')
+    assert.ok(visible >= 125, 'Too little time to read the reveal at ' + w + 'px')
     assert.ok(tourCaption(route, path, crossing, ref, chapterAt(items, path.at(crossing))).opacity < 1e-5)
   }
 })
@@ -264,4 +265,33 @@ test('Swipe momentum preserves release speed and stops predictably at any displa
   tr.glide(4)
   tr.tick(1)
   near(tr.z, LIMIT)
+})
+
+test('Pausing freezes the camera framing and keeps an independent playhead during exploration', () => {
+  const flight = new Transport(route)
+  flight.play(64.11)
+  flight.tick(0.62)
+  const saved = { t: flight.t, z: flight.z, cinema: flight.cinema }
+  flight.pause()
+  assert.equal(flight.playing, false)
+  flight.wheel(-0.7)
+  for (let i = 0; i < 240; i++) flight.tick(1 / 60)
+  near(flight.z, saved.z - 0.7)
+  assert.equal(flight.cinema, saved.cinema)
+  assert.equal(flight.t, saved.t)
+  flight.play()
+  near(flight.z, saved.z)
+  near(flight.t, saved.t)
+  flight.tick(0.25)
+  near(flight.z, path.at(saved.t + 0.25))
+  flight.pause()
+  flight.place(12)
+  flight.exit()
+  flight.play()
+  near(flight.t, path.inverse(12))
+  flight.play(119.99)
+  flight.pause()
+  flight.play()
+  near(flight.t, 119.99)
+  assert.equal(flight.tick(0.1), true)
 })

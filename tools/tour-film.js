@@ -1,11 +1,11 @@
-// Clean 16:9 edition of the interactive, uninterrupted 90-second journey.
+// Clean 16:9 edition of the interactive, uninterrupted two-minute journey.
 // Work in a 1920 x 1080 coordinate system so proofs share the master layout.
 import { camera } from '../dist/app/camera.js'
 import { chart } from '../dist/app/chart.js'
 import { Field } from '../dist/app/field.js'
 import { Backdrop } from '../dist/app/backdrop.js'
 import { loadImage } from '../dist/app/gpu.js'
-import { journey, tourPath, LIMIT, tourCaption, chapterAt } from '../dist/app/journey.js'
+import { journey, tourPath, LIMIT, tourCaption, chapterAt, TIME_SCALE } from '../dist/app/journey.js'
 import { FILM_DATE, formatSpan, smooth, mix } from '../dist/app/scales.js'
 
 const w = 1920,
@@ -35,7 +35,7 @@ const metrics = {
 }
 export function tourFrame(t) {
   const z = path.at(t)
-  const m = camera({ w, h, z, range: route.range, cinema: 1, time: t })
+  const m = camera({ w, h, z, range: route.range, cinema: 1, time: t / TIME_SCALE })
   const chapter = chapterAt(route.items, z)
   const cue = tourCaption(route, path, t, m.ref, chapter)
   const item = route.items.find((s) => s.caption === cue.text)
@@ -103,9 +103,10 @@ export async function prepareTour(scene) {
     dot(x, y, 5.5, gold)
     ctx.shadowBlur = 0
   }
-  return function frame(t) {
+  return function frame(elapsed) {
     ctx.setTransform(s, 0, 0, s, 0, 0)
-    const { m, cue, tag } = tourFrame(t)
+    const { m, cue, tag } = tourFrame(elapsed)
+    const t = m.time
     sky.gpu(scene, m)
     if (t < 3.5) {
       const u = smooth(0, 3.5, t)

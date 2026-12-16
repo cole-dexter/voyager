@@ -45,18 +45,18 @@ test('The widescreen master uses the same distance as the map and each cue has t
     last = 0,
     prior = -1,
     count = 0
-  for (let i = 0; i <= 90 * 30; i++) {
+  for (let i = 0; i <= 120 * 30; i++) {
     const { m, cue, tag } = tourFrame(i / 30)
     assert.ok(m.z > prior)
     prior = m.z
     assert.ok(tag && cue.text)
     if (cue.text.includes('one pixel')) assert.ok(m.scale * m.range < 1)
     if (cue.text === text) continue
-    if (text) assert.ok(i - last >= 58)
+    if (text) assert.ok(i - last >= 78)
     text = cue.text
     last = i
     count++
   }
-  assert.ok(2700 - last >= 58)
+  assert.ok(3600 - last >= 78)
   assert.equal(count, 26)
 })

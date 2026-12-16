@@ -14,13 +14,13 @@
       property="og:description"
       content="Follow Voyager 1 from Earth to the edge of the observable universe in one continuous zoom."
     />
-    <meta property="og:image" content="https://cole-dexter.github.io/voyager/assets/share.jpg" />
+    <meta property="og:image" content="https://voyager.co-dex.io/assets/share.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Voyager 1 above the blue limb of Earth" />
     <meta name="twitter:card" content="summary_large_image" />
     <title>Voyager — A Journey of Scale</title>
-    <link rel="canonical" href="https://cole-dexter.github.io/voyager/" />
+    <link rel="canonical" href="https://voyager.co-dex.io/" />
     <link rel="icon" type="image/svg+xml" href="assets/mark.svg" />
     <link rel="preload" as="font" href="assets/fonts/inter.woff2" type="font/woff2" crossorigin />
     <link rel="preload" as="font" href="assets/fonts/mono.woff2" type="font/woff2" crossorigin />
@@ -44,7 +44,7 @@
           On December 15, 2026, Voyager 1 was about 25.95 billion km from Earth. The observable universe
           spans 34 trillion times that distance. Enable JavaScript to explore the interactive ruler.
         </p>
-        <a href="assets/voyager.mp4">Watch the 36-second film</a>
+        <a href="assets/journey.mp4">Watch the two-minute film</a>
       </section>
     </noscript>
     <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -161,10 +161,10 @@
           </p>
         </article>
         <div class="actions">
-          <button id="tour" title="Play the 90-second journey">
+          <button id="tour" title="Take the two-minute journey">
             <svg><use href="#play" /></svg><span>Take the journey</span>
           </button>
-          <button id="watch" aria-haspopup="dialog" title="Watch the 36-second film">
+          <button id="watch" aria-haspopup="dialog" title="Watch the two-minute widescreen film">
             <svg><use href="#film-icon" /></svg><span>Watch film</span>
           </button>
         </div>
@@ -188,11 +188,18 @@
         </button>
       </aside>
       <div id="cinematic" hidden>
+        <p id="look-hint" hidden>Drag to look around <span>·</span> Scroll or pinch to zoom</p>
         <p id="caption"></p>
-        <button id="pause-tour" title="Pause journey">
-          <span class="sr-only">Pause journey </span> <svg><use href="#pause" /></svg
-          ><span id="elapsed">0:00</span><span class="remaining"> / 1:30</span>
-        </button>
+        <div id="tour-actions">
+          <button id="pause-tour" title="Pause journey" aria-keyshortcuts="Space">
+            <svg><use href="#pause" /></svg>
+            <span id="play-label">Pause</span>
+            <span id="elapsed">0:00</span><span class="remaining"> / 2:00</span>
+          </button>
+          <button id="leave-tour" title="Exit to the map at this view" aria-label="Exit journey">
+            <svg><use href="#close" /></svg> Exit
+          </button>
+        </div>
       </div>
       <footer>
         <div class="instruments">
@@ -286,40 +293,55 @@
     </main>
 
     <audio id="ambience" src="assets/audio/orbit.mp3" preload="none" loop></audio>
-    <dialog id="film" aria-label="Voyager, a 36-second film">
+    <dialog id="film" aria-label="Voyager films" data-film="journey">
       <div class="reel">
+        <div class="film-bar">
+          <div class="film-options" role="group" aria-label="Choose a film">
+            <button aria-pressed="true" id="journey-film" title="Widescreen journey, 2 minutes">
+              Journey
+            </button>
+            <button aria-pressed="false" id="zoom-film" title="Vertical zoom, 36 seconds">The zoom</button>
+            <button aria-pressed="false" id="flybys-film" title="Vertical flybys, 36 seconds">
+              Flybys
+            </button>
+          </div>
+          <a
+            class="round save"
+            download="Voyager-Journey.mp4"
+            href="assets/journey.mp4"
+            title="Download the film"
+            aria-label="Download the film"
+            ><svg><use href="#download" /></svg
+          ></a>
+          <button class="round close" data-close aria-label="Close film" autofocus>
+            <svg><use href="#close" /></svg>
+          </button>
+        </div>
         <video
           controls
           playsinline
           preload="none"
-          poster="assets/cover.jpg"
-          aria-label="From Earth to the observable universe"
+          aria-label="A two-minute journey from Earth to the observable universe"
         >
-          <source src="assets/voyager.mp4" type="video/mp4" />
-          <track kind="captions" label="English" src="assets/captions.vtt" srclang="en" />
+          <source src="assets/journey.mp4" type="video/mp4" />
+          <track kind="captions" label="English" src="assets/journey.vtt" srclang="en" />
         </video>
-        <div class="film-options" role="group" aria-label="Choose a film">
-          <button aria-pressed="true" id="zoom-film">The zoom</button>
-          <button aria-pressed="false" id="flybys-film">Flybys</button>
+        <div id="film-cue" hidden aria-hidden="true">
+          <span id="film-metric"></span>
+          <p id="film-line"></p>
+        </div>
+        <div class="film-foot">
+          <span id="film-format">Widescreen · 2 min</span>
+          <button id="look-film" title="Pause the film and explore this moment on the map">
+            <svg><use href="#planet" /></svg> Look around
+          </button>
         </div>
         <p id="film-status" role="status" hidden>
           This browser couldn’t play the film.
-          <a href="assets/voyager.mp4" download="Voyager-1.mp4">Download the MP4</a>
+          <a href="assets/journey.mp4" download="Voyager-Journey.mp4">Download the MP4</a>
         </p>
-        <button class="round close" data-close aria-label="Close film" autofocus>
-          <svg><use href="#close" /></svg>
-        </button>
-        <a
-          class="round save"
-          download="Voyager-1.mp4"
-          href="assets/voyager.mp4"
-          title="Download the film"
-          aria-label="Download the film"
-          ><svg><use href="#download" /></svg
-        ></a>
       </div>
     </dialog>
-
     <dialog id="details" aria-labelledby="details-title">
       <div class="notes-head">
         <p class="eyebrow">Field notes</p>
@@ -338,10 +360,13 @@
           landmarks. Home and End take you to either limit. Hold + or − for continuous zoom.
         </p>
         <p>
-          Press <b>Take the journey</b> for a 90-second flight. Scroll, touch the map or press Space to
-          pause. Choose <b>Resume journey</b> to continue from wherever you are. Use <b>Close-ups</b> to
-          inspect eleven landmarks, including the spacecraft, Jupiter and Saturn.
-          <b>Back to map</b> restores the previous position.
+          Select <b>Take the journey</b> for a two-minute flight. Tap the sky or press Space to pause. Drag
+          in any direction or use the arrow keys to look around. Scroll, pinch or press + or − to zoom.
+          <b>Resume</b> returns to the exact moment you paused. <b>Exit</b> keeps your current view on the
+          map. Choose <b>Look around</b> during the widescreen film to enter the interactive scene. Use
+          <b>Resume film</b> to return to that frame with the soundtrack. Choose <b>Close-ups</b> to inspect
+          eleven landmarks, including the spacecraft, Jupiter and Saturn. <b>Back to map</b> restores the
+          previous position.
         </p>
         <p>
           The blue point tracks Earth and the gold point tracks Voyager 1. They share a marker once they are
@@ -371,6 +396,32 @@
         </p>
         <h3>How far is Voyager 1?</h3>
         <p id="signal"></p>
+        <details>
+          <summary>Journey · Widescreen film transcript</summary>
+          <p>
+            In 1977, Voyager 1 left Earth. It flew beyond geostationary orbit. The Moon is just 1.28
+            light-seconds away. Even Webb’s distant orbit soon fits inside a dot. In one minute, light
+            travels 18 million km. Sunlight takes 8 minutes to reach us.
+          </p>
+          <p>
+            Jupiter bent Voyager’s path toward Saturn. Saturn sent it out of the plane of the planets. Past
+            Neptune. Past the icy Kuiper Belt. A radio signal from Voyager 1 takes over a day. Both Voyagers
+            are now in interstellar space. It may take 30,000 years to cross the Oort Cloud.
+          </p>
+          <p>
+            Watch the gap between Earth and Voyager vanish. Earth and Voyager 1 now fit inside one pixel.
+            The nearest star beyond the Sun is 1,550 times farther. Our Sun becomes one star among
+            thousands. Ancient supernovae carved a cavity around us. We live on a small spur of the Milky
+            Way.
+          </p>
+          <p>
+            An Earth-sized Milky Way puts Voyager 35 cm from home. Smaller galaxies surround our own.
+            Andromeda’s light has traveled for 2.5 million years. Together, we belong to the Local Group.
+            Gravity gathers galaxies into clusters. Clusters trace enormous filaments around empty space.
+            Every thread contains countless galaxies. The observable universe spans 34 trillion Voyager
+            distances.
+          </p>
+        </details>
         <details>
           <summary>The zoom · Film transcript</summary>
           <p>

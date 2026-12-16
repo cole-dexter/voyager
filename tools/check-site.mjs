@@ -1,15 +1,15 @@
 /**
- * Isolated browser regression checks. Serve the distribution at the same
- * subpath as GitHub Pages, or stream one portable document over loopback.
+ * Isolated browser regression checks. Serve the distribution at the site
+ * root as Cloudflare does, or stream one portable document over loopback.
  */
 import { createRequire } from 'node:module'
-import { createReadStream, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { journey, LIMIT, logSpan } from '../dist/app/journey.js'
+import { journey, LIMIT, logSpan, tourPath } from '../dist/app/journey.js'
 import { spanAt } from '../dist/app/scales.js'
 const route = journey()
 const stops = route.anchors
@@ -35,16 +35,36 @@ const browser = useWebKit
         '--disable-dev-shm-usage',
       ],
     })
-// Stream the single-file edition over loopback. Both embedded videos together
-// can exceed the Chromium protocol message limit for route.fulfill.
+// Stream the films and the portable edition over loopback. A large MP4 sent
+// through route.fulfill can exceed the Chromium protocol message limit.
 let server
-let base = 'https://app.invalid/voyager/'
-if (portable) {
-  assert.ok(existsSync(portable), 'Missing portable file: ' + portable)
+let base = process.env.TEST_DEPLOYMENT
+if (portable) assert.ok(!base && existsSync(portable), 'Use PORTABLE alone with an existing file')
+if (!base) {
   server = createServer((req, res) => {
-    if (req.url !== '/' || req.method !== 'GET') return res.writeHead(404).end()
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
-    createReadStream(portable).pipe(res)
+    if (req.method !== 'GET') return res.writeHead(405).end()
+    if (portable && req.url === '/') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+      createReadStream(portable).pipe(res)
+      return
+    }
+    if (portable || !/^\/assets\/(journey|flybys|voyager)\.mp4$/.test(req.url))
+      return res.writeHead(404).end()
+    const file = path.join(site, req.url)
+    const size = statSync(file).size
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '')
+    const start = range ? Number(range[1]) : 0
+    const end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1
+    if (start > end) return res.writeHead(416, { 'Content-Range': 'bytes */' + size }).end()
+    if (range) res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + size)
+    res.writeHead(range ? 206 : 200, {
+      'Content-Type': 'video/mp4',
+      'Content-Length': end - start + 1,
+      'Accept-Ranges': 'bytes',
+    })
+    const stream = createReadStream(file, { start, end })
+    res.on('close', () => stream.destroy())
+    stream.pipe(res)
   })
   await new Promise((resolve, reject) => {
     server.once('error', reject).listen(0, '127.0.0.1', resolve)
@@ -107,6 +127,7 @@ async function open(
       return route.abort()
     }
     if (onRequest) await onRequest(url.pathname)
+    if (!server || url.pathname.endsWith('.mp4')) return route.continue()
     const relative = url.pathname.slice(appURL.pathname.length)
     const file = path.join(site, relative ? decodeURIComponent(relative) : 'index.html')
     if (!file.startsWith(site) || !existsSync(file)) {
@@ -114,10 +135,14 @@ async function open(
       return route.fulfill({ status: 404 })
     }
     const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range || '')
-    if (range && /\.(mp4|mp3)$/.test(file)) {
+    if (range && file.endsWith('.mp3')) {
       const data = readFileSync(file)
       const from = Number(range[1]),
-        to = Math.min(Number(range[2]) || data.length - 1, data.length - 1)
+        to = Math.min(
+          range[2] ? Number(range[2]) : data.length - 1,
+          data.length - 1,
+          from + 4 * 1024 * 1024 - 1
+        )
       return route.fulfill({
         status: 206,
         headers: {
@@ -125,7 +150,7 @@ async function open(
           'Content-Range': 'bytes ' + from + '-' + to + '/' + data.length,
         },
         body: data.subarray(from, to + 1),
-        contentType: file.endsWith('.mp4') ? 'video/mp4' : 'audio/mpeg',
+        contentType: 'audio/mpeg',
       })
     }
     return route.fulfill({ path: file })
@@ -326,14 +351,27 @@ async function flow() {
   await page.waitForFunction(() => document.querySelector('#slider').valueAsNumber > 0.04)
   await page.locator('#pause-tour').click()
   const paused = await zoom(page)
-  assert.equal(await page.locator('#tour span').innerText(), 'Resume journey')
+  await page.waitForSelector('#app.touring.paused')
+  assert.equal(await page.locator('#play-label').innerText(), 'Resume')
   await page.evaluate(() => new Promise((r) => setTimeout(r, 250)))
   assert.equal(await zoom(page), paused)
-  await page.locator('#tour').click()
+  const pausedText = await page.locator('#caption').textContent()
+  await page.mouse.move(642, 315)
+  await page.mouse.down()
+  await page.mouse.move(694, 449, { steps: 4 })
+  await page.mouse.up()
+  await page.waitForFunction(() => location.hash.includes('@'))
+  assert.equal(await zoom(page), paused)
+  assert.equal(await page.locator('#caption').textContent(), pausedText)
+  await page.keyboard.press('ArrowLeft')
+  await page.mouse.wheel(0, 100)
+  await at(page, paused + 0.165, 0.001)
+  await page.locator('#pause-tour').click()
+  await page.waitForSelector('#app.touring:not(.paused)')
   await page.waitForFunction((z) => document.querySelector('#slider').valueAsNumber > z + 0.01, paused)
   await page.keyboard.press('Space')
-  await page.waitForSelector('#app:not(.touring)')
-  await page.locator('#tour').click()
+  await page.waitForSelector('#app.paused')
+  await page.locator('#pause-tour').click()
   await page.evaluate(() => {
     location.hash = 'jupiter'
   })
@@ -379,7 +417,7 @@ async function share() {
   await page.locator('#copy-link').click()
   await page.waitForFunction(() => !!window.copied)
   const target = new URL(await page.evaluate(() => window.copied))
-  assert.equal(target.origin + target.pathname, 'https://cole-dexter.github.io/voyager/')
+  assert.equal(target.origin + target.pathname, 'https://voyager.co-dex.io/')
   assert.match(target.hash, /^#zoom\/6\.89742@-0\.\d+,0\.\d+$/)
   // A separate, fresh browser context gets the exact same view.
   const other = await open(1000, 650, { fallback: true, hash: target.hash })
@@ -459,6 +497,14 @@ async function touch() {
   await page.locator('#tour').tap()
   await page.waitForSelector('#app.touring')
   await page.touchscreen.tap(170, 390)
+  await page.waitForSelector('#app.touring.paused')
+  const looking = await zoom(page)
+  await send('touchStart', [[166, 265]])
+  await send('touchMove', [[177, 400]])
+  await send('touchEnd', [])
+  assert.equal(await zoom(page), looking)
+  await page.waitForFunction(() => location.hash.includes('@'))
+  await page.locator('#leave-tour').tap()
   await page.waitForSelector('#app:not(.touring)')
   assert.ok((await zoom(page)) < 0.5)
   await page.locator('#about').tap()
@@ -519,7 +565,7 @@ async function movement() {
   await page.waitForSelector('#probe-tag')
   assert.ok(
     !(await page.evaluate(() =>
-      performance.getEntriesByType('resource').some((e) => e.name.endsWith('voyager.mp4'))
+      performance.getEntriesByType('resource').some((e) => e.name.endsWith('.mp4'))
     ))
   )
   await page.locator('#probe-tag').click()
@@ -535,6 +581,8 @@ async function movement() {
   await page.waitForSelector('#app.touring')
   await page.mouse.move(800, 420)
   await page.mouse.wheel(0, 104)
+  await page.waitForSelector('#app.paused')
+  await page.locator('#leave-tour').click()
   await page.waitForSelector('#app:not(.touring)')
   await page.getByRole('button', { name: 'Go to Observable Universe' }).locator('span').click()
   await page.waitForURL(base + '#universe')
@@ -605,7 +653,7 @@ async function autoZoom() {
         frames++
         titles.add(document.getElementById('title').textContent)
         if (!document.querySelector('#app.touring')) return resolve()
-        if (now - start > 93000) return reject(new Error('Tour overran'))
+        if (now - start > 123000) return reject(new Error('Tour overran'))
         requestAnimationFrame(tick)
       }
       requestAnimationFrame(tick)
@@ -616,7 +664,7 @@ async function autoZoom() {
     result.titles,
     route.items.map((s) => s.name)
   )
-  assert.ok(result.elapsed > 88 && result.elapsed < 92)
+  assert.ok(result.elapsed > 118 && result.elapsed < 122)
   await at(app, LIMIT)
   assert.equal(await app.locator('#tour span').innerText(), 'Replay journey')
   assert.ok(await app.locator('#out').isDisabled())
@@ -658,7 +706,16 @@ async function loading() {
   try {
     await jump('voyager')
     await page.waitForSelector('#app.ready:not(.scrubbing)')
-    for (const name of ['voyager.glb', 'cosmos.bin', 'voyager.mp4', 'flybys.mp4'])
+    for (const name of [
+      'voyager.glb',
+      'cosmos.bin',
+      'journey.mp4',
+      'voyager.mp4',
+      'flybys.mp4',
+      'journey.jpg',
+      'flybys.jpg',
+      'cover.jpg',
+    ])
       assert.equal(requests.includes(name), false, name)
     for (const [landmark, name] of [
       ['close/voyager', 'voyager.glb'],
@@ -712,6 +769,9 @@ async function journeyLink() {
   await active.waitForFunction(() => document.querySelector('#slider').valueAsNumber > 0.008)
   assert.equal(await active.locator('#sound').getAttribute('aria-pressed'), 'false')
   await active.locator('#pause-tour').tap()
+  await active.waitForSelector('#app.touring.paused')
+  assert.equal(await active.locator('.remaining').innerText(), '/ 2:00')
+  await active.locator('#leave-tour').tap()
   await active.waitForSelector('#app:not(.touring)')
   await active.close()
   const quiet = await open(1280, 800, { hash: '#journey', fallback: true })
@@ -733,7 +793,10 @@ async function accessibility() {
       })
       return result.violations.map(({ id, nodes }) => [id, nodes.map((node) => node.target.join(' '))])
     })
-    if (violations.length) errors.push(state + ' accessibility ' + JSON.stringify(violations))
+    if (violations.length) {
+      console.error(JSON.stringify(violations))
+      errors.push(state + ' accessibility ' + JSON.stringify(violations))
+    }
     console.log('Accessibility', state, violations.length, 'violations')
   }
   await check('Earth')
@@ -751,10 +814,87 @@ async function accessibility() {
   await app.locator('#tour').click()
   await check('Tour')
   await app.locator('#pause-tour').click()
+  await check('Look around')
   await app.locator('#about').click()
   await app.locator('#details summary').last().click()
   await check('Field notes')
+  await app.locator('#details .close').click()
+  await app.locator('#leave-tour').click()
+  await app.locator('#watch').click()
+  await app.locator('video').evaluate((video) => video.pause())
+  await check('Widescreen film')
   await app.close()
+}
+
+async function lookAround() {
+  const app = await open(1280, 800, { motion: true, fallback: true, hash: '#voyager' })
+  await app.locator('#tour').click()
+  await app.waitForSelector('#app.touring')
+  await app.waitForFunction(() => document.querySelector('#elapsed').textContent !== '0:00')
+  await app.locator('#pause-tour').click()
+  await app.waitForSelector('#app.touring.paused')
+  const z = await zoom(app)
+  const elapsed = await app.locator('#elapsed').innerText()
+  const text = await app.locator('#caption').innerText()
+  for (const [width, height] of [
+    [1280, 800],
+    [390, 844],
+    [360, 640],
+    [320, 568],
+    [568, 320],
+    [844, 390],
+    [768, 1024],
+  ]) {
+    await app.setViewportSize({ width, height })
+    await app.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    await app.screenshot({ path: folder + '/paused-' + width + '.jpg', quality: 92, type: 'jpeg' })
+    const issue = await app.evaluate(() => {
+      const boxes = ['#look-hint', '#caption', '#tour-actions', '.ruler'].map((s) =>
+        document.querySelector(s).getBoundingClientRect()
+      )
+      const hint = boxes[0]
+      if (
+        hint.top < innerHeight / 2 &&
+        (hint.left < document.querySelector('#home').getBoundingClientRect().right ||
+          hint.right > document.querySelector('#sound').getBoundingClientRect().left)
+      )
+        return 'header overlap'
+      for (const [i, r] of boxes.entries()) {
+        if (r.left < -0.1 || r.right > innerWidth + 0.1 || r.bottom > innerHeight + 6)
+          return 'offscreen ' + i
+        if (i && r.top < boxes[i - 1].bottom - 2) return 'overlap before ' + i
+      }
+      return ''
+    })
+    assert.equal(issue, '', 'Paused UI at ' + width + 'px: ' + issue)
+  }
+  await app.setViewportSize({ width: 1280, height: 800 })
+  await app.mouse.move(640, 350)
+  await app.mouse.down()
+  await app.mouse.move(790, 476, { steps: 5 })
+  await app.mouse.up()
+  await app.waitForFunction(() => location.hash.includes('@'))
+  assert.equal(await zoom(app), z)
+  assert.equal(await app.locator('#caption').innerText(), text)
+  await app.mouse.wheel(0, 163)
+  await at(app, z + 0.26895, 0.003)
+  const slider = await app.locator('#slider').boundingBox()
+  await app.mouse.click(slider.x + (slider.width * find('oort').z) / LIMIT, slider.y + slider.height / 2)
+  await at(app, 'oort')
+  await app.waitForSelector('#app.touring.paused')
+  assert.equal(await app.locator('#elapsed').innerText(), elapsed)
+  await app.locator('#pause-tour').click()
+  await app.waitForSelector('#app.touring:not(.paused)')
+  const after = await zoom(app)
+  assert.ok(after >= z - 0.001 && after < z + 0.15, 'Resumed on a different view: ' + z + ' to ' + after)
+  assert.ok(!app.url().includes('@'))
+  await app.waitForFunction((z) => document.querySelector('#slider').valueAsNumber > z + 0.01, z)
+  await app.keyboard.press('Space')
+  await app.waitForSelector('#app.paused')
+  await app.locator('#leave-tour').click()
+  await app.waitForSelector('#app:not(.touring)')
+  await app.close()
+  console.log('Paused at seven sizes, rotated, zoomed, scrubbed and resumed from the saved view')
 }
 
 async function media() {
@@ -766,6 +906,9 @@ async function media() {
   assert.equal(await app.locator('#sound').getAttribute('aria-pressed'), 'true')
   await app.locator('#watch').tap()
   await app.waitForFunction(() => document.querySelector('video').currentTime > 0.1)
+  await app.waitForFunction(() =>
+    document.querySelector('#film-line').textContent.includes('Voyager 1 left Earth')
+  )
   assert.ok(await ambience.evaluate((a) => a.paused))
   assert.ok(await app.locator('#film-status').isHidden())
   const summary = await app.locator('video').evaluate((video) => {
@@ -773,31 +916,124 @@ async function media() {
     video.textTracks[0].mode = 'hidden'
     return [video.duration, video.videoWidth, video.videoHeight]
   })
-  assert.ok(Math.abs(summary[0] - 36) < 0.05)
-  assert.equal(summary[1] / summary[2], 9 / 16)
-  await app.waitForFunction(() => document.querySelector('video').textTracks[0].cues?.length === 12)
-  await app.locator('video').evaluate((video) => {
-    video.currentTime = 10.45
-  })
+  assert.ok(Math.abs(summary[0] - 120) < 0.05)
+  assert.equal(summary[1] / summary[2], 16 / 9)
+  await app.waitForFunction(() => document.querySelector('video').textTracks[0].cues?.length === 26)
+  // The playback clock can move before WebKit paints the requested frame.
+  await app.locator('video').evaluate(
+    (video) =>
+      new Promise((resolve, reject) => {
+        const seek = 47.7
+        const timer = setTimeout(() => reject(new Error('No frame presented after seeking')), 30000)
+        const complete = () => {
+          clearTimeout(timer)
+          resolve()
+        }
+        const shown = (_, info) => {
+          if (Math.abs(info.mediaTime - seek) < 0.2) complete()
+          else video.requestVideoFrameCallback(shown)
+        }
+        if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(shown)
+        else video.addEventListener('seeked', complete, { once: true })
+        video.currentTime = seek
+      })
+  )
   await app.waitForFunction(
     () => document.querySelector('video').readyState >= 2 && !document.querySelector('video').seeking
   )
-  await screen(app, 'playing')
-  // Chromium's native download manager skips page routing, so a download
-  // from app.invalid cannot resolve its hostname. Read the real anchor URL
-  // through this page and compare the entire response with the packaged MP4.
+  await app.waitForFunction(() => document.querySelector('#film-line').textContent.includes('radio signal'))
+  assert.equal(await app.locator('#film-metric').textContent(), '25.95 billion km from Earth')
+  // Check the actual widescreen fit at portrait, landscape and desktop widths.
+  for (const [width, height] of [
+    [390, 844],
+    [320, 568],
+    [844, 390],
+    [1440, 900],
+  ]) {
+    await app.setViewportSize({ width, height })
+    await app.locator('#film-cue').waitFor({ state: width < height ? 'visible' : 'hidden' })
+    const bounds = await app.locator('.reel video').boundingBox()
+    assert.ok(Math.abs(bounds.width / bounds.height - 16 / 9) < 0.003)
+    for (const selector of ['.film-bar', '.reel video', '.film-foot', '.film-bar .close', '#look-film']) {
+      const b = await app.locator(selector).boundingBox()
+      assert.ok(
+        b.x >= -1 && b.x + b.width <= width + 1 && b.y >= -1 && b.y + b.height <= height + 1,
+        selector + ' outside ' + width + 'px'
+      )
+    }
+    await app.screenshot({
+      path: folder + '/widescreen-' + width + '.jpg',
+      quality: 94,
+      type: 'jpeg',
+      animations: 'disabled',
+    })
+  }
+  await app.setViewportSize({ width: 390, height: 844 })
+  assert.equal(await app.locator('#journey-film').getAttribute('aria-pressed'), 'true')
+  const t = await app.locator('video').evaluate((v) => v.currentTime)
+  await app.locator('#look-film').tap()
+  await app.waitForSelector('#app.touring.paused')
+  await at(app, tourPath(route).at(t), 0.004)
+  assert.equal(await app.locator('#play-label').innerText(), 'Resume film')
+  await app.keyboard.press('ArrowDown')
+  await app.locator('#out').tap()
+  await at(app, find('heliosphere').z)
+  await app.screenshot({ path: folder + '/film-look.jpg', quality: 94, type: 'jpeg' })
+  await app.locator('#pause-tour').tap()
+  await app.waitForFunction((t) => document.querySelector('video').currentTime > t + 0.1, t)
+  const continued = await app.locator('video').evaluate((v) => {
+    v.pause()
+    return v.currentTime
+  })
+  assert.ok(continued >= t && continued < t + 3, 'Resumed at ' + continued + ' instead of ' + t)
+  console.log('Explored the playing scene and resumed the widescreen soundtrack at the same timestamp')
+
+  await app.setViewportSize({ width: 320, height: 568 })
+  for (const [time, text] of [
+    [65.5, 'one pixel'],
+    [118.5, '34 trillion'],
+    [11.5, 'light-seconds'],
+  ]) {
+    await app.locator('video').evaluate((v, t) => {
+      v.currentTime = t
+    }, time)
+    await app.waitForFunction(
+      (expected) =>
+        !document.querySelector('video').seeking &&
+        document.querySelector('#film-line').textContent.includes(expected),
+      text
+    )
+    const fits = await app.evaluate(() => {
+      const video = document.querySelector('video').getBoundingClientRect()
+      const line = document.querySelector('#film-line')
+      const rect = line.getBoundingClientRect()
+      return (
+        parseFloat(getComputedStyle(line).fontSize) >= 16 &&
+        document.querySelector('#film-metric').getBoundingClientRect().top >= video.bottom &&
+        rect.bottom <= document.querySelector('.film-foot').getBoundingClientRect().top &&
+        rect.left >= 0 &&
+        rect.right <= innerWidth
+      )
+    })
+    assert.ok(fits, 'Reading size and clearance for the cue at ' + time + 's')
+  }
+  await app.setViewportSize({ width: 390, height: 844 })
+  console.log('Phone captions stayed in sync through forward and backward seeks')
+
+  // Check both a real download and an in-page fetch of the media URL.
   const link = app.locator('#film a.save')
   assert.ok(await link.isVisible())
-  assert.equal(await link.getAttribute('download'), 'Voyager-1.mp4')
-  if (portable) {
+  assert.equal(await link.getAttribute('download'), 'Voyager-Journey.mp4')
+  if (!portable) assert.ok((await link.getAttribute('href')).endsWith('assets/journey.mp4'))
+  if (!useWebKit) {
     const [download] = await Promise.all([app.waitForEvent('download'), link.tap()])
-    assert.equal(download.suggestedFilename(), 'Voyager-1.mp4')
+    assert.equal(download.suggestedFilename(), 'Voyager-Journey.mp4')
     assert.equal(await download.failure(), null)
     assert.ok(
-      readFileSync(await download.path()).equals(readFileSync(path.join(site, 'assets/voyager.mp4')))
+      readFileSync(await download.path()).equals(readFileSync(path.join(site, 'assets/journey.mp4')))
     )
-    console.log('Verified native offline MP4 download')
-  } else assert.equal(await link.getAttribute('href'), 'assets/voyager.mp4')
+    console.log('Verified native MP4 download')
+  }
   const hash = await link.evaluate(async (a) => {
     const data = await fetch(a.href)
     if (!data.ok) throw new Error('Film download failed with status ' + data.status)
@@ -805,7 +1041,7 @@ async function media() {
     return Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, '0')).join('')
   })
   const expected = createHash('sha256')
-    .update(readFileSync(path.join(site, 'assets/voyager.mp4')))
+    .update(readFileSync(path.join(site, 'assets/journey.mp4')))
     .digest('hex')
   assert.equal(hash, expected)
   for (const flybys of [true, false]) {
@@ -830,6 +1066,16 @@ async function media() {
       .locator('video')
       .evaluate((v) => Array.from(v.textTracks[0].cues, (c) => c.text).join(' '))
     assert.ok(text.includes(flybys ? 'Jupiter, March' : 'Less than a pixel'))
+    assert.ok(await app.locator('#look-film').isHidden())
+    assert.ok(await app.locator('#film-cue').isHidden())
+    const rect = await app.locator('video').boundingBox()
+    assert.ok(Math.abs(rect.width / rect.height - 9 / 16) < 0.003)
+    await app.screenshot({
+      path: folder + '/film-' + (flybys ? 'flybys' : 'short') + '.jpg',
+      quality: 90,
+      type: 'jpeg',
+    })
+
     assert.ok(await ambience.evaluate((a) => a.paused))
   }
   await app.locator('#film .close').tap()
@@ -837,6 +1083,13 @@ async function media() {
   await app.waitForFunction(() => !document.querySelector('#ambience').paused)
   assert.equal(await app.locator('#sound').getAttribute('aria-pressed'), 'true')
   await app.locator('#sound').tap()
+  await app.locator('#watch').tap()
+  await app.waitForFunction(
+    () =>
+      document.querySelector('video').currentTime > 0.05 && document.querySelector('video').duration === 120
+  )
+  assert.equal(await app.locator('#journey-film').getAttribute('aria-pressed'), 'true')
+  await app.locator('#film .close').tap()
   assert.ok(await ambience.evaluate((a) => a.paused))
   assert.equal(await app.locator('#sound').getAttribute('aria-pressed'), 'false')
   await app.close()
@@ -849,6 +1102,7 @@ try {
   if (useWebKit && !actions.length) actions.push('flow', 'accessibility', 'mobile', 'small')
   if (!portable && (!actions.length || actions.includes('loading'))) await loading()
   if (!actions.length || actions.includes('link')) await journeyLink()
+  if (!actions.length || actions.includes('look')) await lookAround()
   if (actions.includes('gpu')) await accelerated()
   if (actions.includes('tour')) await autoZoom()
   if (!actions.length || actions.includes('accessibility')) await accessibility()

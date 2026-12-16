@@ -21,7 +21,10 @@ import {
 export const logSpan = (km) => Math.log10(km / EARTH)
 export const spanKm = (z) => EARTH * 10 ** z
 export const LIMIT = logSpan(UNIVERSE)
-export const DURATION = 90
+export const DURATION = 120
+// The original camera choreography uses a score with thirty three-second
+// measures. Scale its beats, including the pixel reveal, with the duration.
+export const TIME_SCALE = DURATION / 90
 export const GEO = 42164
 export const ISS = EARTH / 2 + 410
 export const V_SPEED = 17
@@ -290,6 +293,7 @@ export function journey(at) {
     UNIVERSE,
     'The observable universe spans ' + Math.round(UNIVERSE / range / 1e12) + ' trillion Voyager distances.'
   )
+  for (const key of items) key.t *= TIME_SCALE
   const anchors = items.filter((s) => s.i != null)
   const portraits = items.filter((s) => s.i != null || s.id === 'jupiter' || s.id === 'saturn')
   return { items, stops, range, anchors, portraits }
@@ -346,10 +350,11 @@ export function tourPath({ items }) {
 // The same distance occupies a different number of pixels in each viewport.
 // Time the reveal to the crossing itself, even if it falls between chapters.
 export function tourCaption(route, path, t, ref, chapter) {
+  t /= TIME_SCALE
   const { item, opacity } = chapter
   const fallback = { text: item.caption, opacity }
   if (t < 41.5 || t > 54.5) return fallback
-  const crossing = path.inverse(logSpan(route.range * ref))
+  const crossing = path.inverse(logSpan(route.range * ref)) / TIME_SCALE
   const start = Math.min(44.77, crossing - 2.35)
   const late = crossing > 49.18
   const finish = late ? Math.max(53.17, crossing + 2.05) : Math.max(49.16, crossing + 2.22)

@@ -27,7 +27,7 @@ const fps = Number(args.fps),
   end = Number(args.end ?? length)
 const target = resolve(
   args.folder ??
-    (args.tour ? '.render/tour-frames' : args.flybys ? '.render/flyby-frames' : '.render/frames')
+    (args.tour ? '.render/journey-frames' : args.flybys ? '.render/flyby-frames' : '.render/frames')
 )
 if (
   !Number.isInteger(w) ||

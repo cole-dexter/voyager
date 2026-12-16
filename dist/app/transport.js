@@ -10,6 +10,7 @@ export class Transport {
     this.velocity = 0
     this.move = null
     this.playing = false
+    this.checkpoint = null
     this.t = 0
     this.cinema = 0
     this.minimum = -0.22
@@ -20,14 +21,24 @@ export class Transport {
     this.goal = this.z
     this.velocity = 0
   }
+  pause() {
+    if (!this.playing) return
+    this.checkpoint = { t: this.t, z: this.z }
+    this.stop()
+  }
+  exit() {
+    this.stop()
+    this.checkpoint = null
+  }
   place(z) {
     this.stop()
     this.z = this.goal = clamp(z, this.minimum, LIMIT)
   }
-  play() {
-    this.stop()
-    if (this.z >= LIMIT - 0.00001) this.z = this.goal = 0
-    this.t = this.path.inverse(this.z)
+  play(at = this.checkpoint?.t) {
+    this.exit()
+    if (at == null && this.z >= LIMIT - 0.00001) this.z = this.goal = 0
+    this.t = at == null ? this.path.inverse(this.z) : clamp(at, 0, DURATION)
+    if (at != null) this.z = this.goal = this.path.at(this.t)
     this.playing = true
   }
   wheel(amount, reduced = false) {
@@ -54,7 +65,7 @@ export class Transport {
   }
   tick(dt, reduced = false) {
     const before = this.playing || !!this.move
-    const cinematic = this.playing ? 1 : 0
+    const cinematic = this.playing ? 1 : this.checkpoint ? this.cinema : 0
     this.cinema = reduced ? cinematic : mix(this.cinema, cinematic, 1 - Math.exp(-dt * 5.6))
     if (Math.abs(this.cinema - cinematic) < 0.0001) this.cinema = cinematic
     if (this.playing) {

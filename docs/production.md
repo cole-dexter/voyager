@@ -1,6 +1,6 @@
 # Reproduce the films
 
-The site includes the [continuous zoom](../dist/assets/voyager.mp4) and the [original flybys](../dist/assets/flybys.mp4). Rebuilding either is optional. The vertical zoom uses the same [camera](../dist/app/camera.js), [scene](../dist/app/scene.js), [map](../dist/app/chart.js), [star field](../dist/app/field.js), ephemeris, model and lighting as the site.
+The site opens the [two-minute widescreen journey](../dist/assets/journey.mp4) by default. It also includes the [continuous zoom](../dist/assets/voyager.mp4) and the [original flybys](../dist/assets/flybys.mp4). Rebuilding them is optional. The vertical zoom uses the same [camera](../dist/app/camera.js), [scene](../dist/app/scene.js), [map](../dist/app/chart.js), [star field](../dist/app/field.js), ephemeris, model and lighting as the site.
 
 [zoom-film.js](../tools/zoom-film.js) retimes the pullback to 36 seconds, frames it for portrait screens and adds titles. At about 17 seconds the gap between the two markers drops below one output pixel. The last 0.47 seconds blend back to the opening Earth for looping. [film.js](../tools/film.js) supplies shared typography, compositing and the original flyby sequence. Rendering samples the camera at explicit times, independent of the speed of the machine.
 
@@ -70,19 +70,27 @@ The companion track and cover live at `dist/assets/flybys.vtt` and `dist/assets/
 
 ## Widescreen journey
 
-The optional 90-second edition follows the site's tour at 1920 × 1080. Its reference distance and screen-pixel crossing match a desktop window of that size. [tour-film.js](../tools/tour-film.js) adds a spacecraft pass at the opening, physical measurements and a progress line. The final frame stays on the horizon. A dedicated [90-second arrangement](../tools/tour-score.py) of the same theme uses the instruments from the social film. Allow another 12 GB for the second lossless sequence.
+The two-minute edition follows the site's tour at 1920 × 1080. Its reference distance and screen-pixel crossing match a desktop window of that size. [tour-film.js](../tools/tour-film.js) adds a spacecraft pass at the opening, physical measurements and a progress line. The final frame stays on the horizon. A dedicated [two-minute arrangement](../tools/tour-score.py) of the same theme uses the instruments from the social film. Allow 16 GB for the widescreen lossless sequence and both exports.
 
 ```sh
-node tools/render.mjs --tour --width 960 --folder .render/wide-proof 0 2 9 24 35 48.6 51 67 82 90
+node tools/render.mjs --tour --width 960 --folder .render/wide-proof 0 2 12 32 46.7 64.9 68 89.3 109.3 120
 python3 tools/tour-score.py
 node tools/render.mjs --tour --fps 30 --png --resume
 bash tools/export-film.sh tour
 python3 tools/check-film.py --tour
 ```
 
-After setup, `npm run film:tour` runs the production steps in that sequence. The exporter samples the visible words at the master frame rate to make `.render/journey.vtt`, then embeds a selectable English caption track in `.render/Voyager-Journey.mp4`. The film includes ten chapters. Players with chapter navigation can jump to the nine main landmarks or to **One pixel** at 44.8 seconds, just before Earth and Voyager merge. Each chapter begins on a keyframe.
+After setup, `npm run film:tour` runs the full production sequence. The 3,600 lossless frames live in `.render/journey-frames/`. Use a fresh directory if the timing, content or rendering code changes. To encode just one copy, run `bash tools/export-film.sh tour-web` or `bash tools/export-film.sh tour-master`.
 
-The extra master stays outside the site's downloads. Use the [journey link](https://cole-dexter.github.io/voyager/#journey) to play the interactive version. With reduced motion enabled, use the play button to start.
+| Output | Purpose |
+| --- | --- |
+| `dist/assets/journey.mp4` | Default player film at 1920 × 1080, 30 fps, two-pass H.264 averaging 5,480 kb/s with 192 kb/s AAC stereo |
+| `.render/Voyager-Journey.mp4` | High-quality 1080p30 master with 256 kb/s AAC stereo |
+| `dist/assets/journey.vtt` | 26 timed cues for browsers with WebVTT support |
+
+The exporter samples the visible words at 30 fps to make the captions and embeds a selectable English track in both MP4s. Players with chapter navigation can jump to the nine main landmarks or to **One pixel** at 59.7 seconds, just before Earth and Voyager merge. All ten chapters begin on keyframes. On a 1920 × 1080 display the markers meet about 65 seconds into the journey. On other screens the interactive caption follows the actual pixel crossing.
+
+The higher-bitrate master stays outside Git. Use the [journey link](https://voyager.co-dex.io/#journey) to play the interactive version or the player's **Look around** button to switch to the map at any point in the widescreen film. With reduced motion enabled, use the play button to start.
 
 ## Verification
 

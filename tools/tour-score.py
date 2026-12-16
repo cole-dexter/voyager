@@ -1,15 +1,23 @@
-"""A 90-second arrangement of the Voyager theme for the landscape journey."""
+"""A two-minute arrangement of the Voyager theme for the landscape journey."""
 from math import sin
+
 from score import Mix, freq
 
-# 30 bars at 80 bpm. Allow each gravity assist, radio pulse and the
+
+# 30 bars at 60 bpm. Allow each gravity assist, radio pulse and the
 # one-pixel crossing its own space in the arrangement.
-m = Mix(90)
+# Retime the original three-second measures as four-second measures. Play
+# the instruments at their natural pitches, including the radio calls.
+def timing(t):
+    return t * 4 / 3
+
+
+m = Mix(120)
 for t, length, gain in [
     (-1.8, 14.4, .037), (12, 18, .029), (35, 10, .021),
     (49, 11, .028), (59, 12, .037), (72, 12, .045)
 ]:
-    m.airy(t, length, gain)
+    m.airy(timing(t), timing(length), gain)
 
 chords = {
     'Em': (28, [47, 52, 55, 59, 66]),
@@ -31,9 +39,9 @@ for i, (start, length, name, gain) in enumerate([
 ]):
     root, notes = chords[name]
     still = 33 <= start < 51 or start == 84
-    m.bass(start+.055, root, length-(3 if start == 84 else .33),
+    m.bass(timing(start)+.055, root, timing(length)-(3 if start == 84 else .33),
            amp=.118 if still else .192, release=2.1 if start == 84 else 1.1)
-    m.pad(start-.53, notes, length-(2.2 if start == 84 else .16), gain,
+    m.pad(timing(start)-.53, notes, timing(length)-(2.2 if start == 84 else .16), gain,
           rise=.85 if length == 3 else 1.27,
           release=2.38 if start < 84 else 2.5, edge=.63 if start > 50 else .36)
     if still:
@@ -50,11 +58,11 @@ for i, (start, length, name, gain) in enumerate([
             continue
         pitch = root + (12, 19, 24, 19, 12, 24, 19, 24)[j%8]
         power = (.092, .046, .066, .041)[j%4] * (.62 if start < 18 else 1)
-        m.pulse(start + .375*j, pitch, power, .42*sin(.72*j+i))
+        m.pulse(timing(start + .375*j), pitch, power, .42*sin(.72*j+i))
     if start >= 51:
         for j in range(round(length/.75)):
             pitch = notes[(j+2*i) % len(notes)] + (12 if j%2 else 0)
-            m.key(start+.75*j+.1875, pitch, .032+.011*(j%3), .59*sin(1.67*j), decay=2.3, bright=.38)
+            m.key(timing(start+.75*j+.1875), pitch, .032+.011*(j%3), .59*sin(1.67*j), decay=2.3, bright=.38)
 
 for start, pitches, gain in [
     (0, (64, 71, 66, 67), .138),
@@ -79,18 +87,18 @@ for start, pitches, gain in [
 ]:
     step = 1.5 if start in (0, 6, 12, 18, 39, 51, 66) else .75
     for j, pitch in enumerate(pitches):
-        m.key(start+step*j, pitch, gain*(1-.07*j), .36*sin(1.7*j),
-              decay=4.75 if step > 1 else 3.08, bright=.47)
+        m.key(timing(start+step*j), pitch, gain*(1-.07*j), .36*sin(1.7*j),
+              decay=5.55 if step > 1 else 3.78, bright=.47)
         if start in (63, 66, 78, 81, 84):
-            m.key(start+step*j+.035, pitch-12, gain*.68, -.36*sin(1.7*j), decay=3.35)
+            m.key(timing(start+step*j)+.035, pitch-12, gain*.68, -.36*sin(1.7*j), decay=3.35)
 
 # The synthesized handshake answers the same four notes as the piano.
 for i, note in enumerate([76, 83, 78, 79]):
-    m.ping(34.45+.375*i, freq(note), .147, -.56+.37*i)
-    m.ping(36.70+.375*i, freq(note), .057, .64-.31*i)
-m.ping(48.64, freq(88), .103, 0)
-m.key(48.64, 76, .12, .07, decay=5.6, bright=.31)
-m.key(86.25, 52, .095, -.08, decay=4, bright=.33)
+    m.ping(timing(34.45+.375*i), freq(note), .147, -.56+.37*i)
+    m.ping(timing(36.70+.375*i), freq(note), .057, .64-.31*i)
+m.ping(timing(48.64), freq(88), .103, 0)
+m.key(timing(48.64), 76, .12, .07, decay=5.6, bright=.31)
+m.key(timing(86.25), 52, .095, -.08, decay=4, bright=.33)
 for t, width, volume, direction in [
     (1.87, .93, .16, 1), (9.52, .9, .067, -1),
     (20.22, 1.4, .105, 1), (24.12, .85, .153, -1),
@@ -99,8 +107,8 @@ for t, width, volume, direction in [
     (73.07, 1.42, .087, -1), (78.9, 2.12, .12, 1),
     (83.59, 2.88, .142, -1)
 ]:
-    m.passby(t, width, volume, dir=direction)
+    m.passby(timing(t), timing(width), volume, dir=direction)
 for t, level in [(0, .24), (20, .15), (24, .23), (27.5, .19), (48.64, .12),
                  (63, .18), (66, .26), (78, .28), (84, .24)]:
-    m.hit(t, level, sustain=1.4)
+    m.hit(timing(t), level, sustain=1.4)
 m.finish('journey')

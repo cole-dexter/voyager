@@ -3,7 +3,18 @@ import { Scene, layout, portrait } from './scene.js'
 import { launchArc, drawRuler } from './measure.js'
 import { clamp, smooth, lightTime, voyager, spanAt, progressAt, formatSpan } from './scales.js'
 import { credits } from './sources.js'
-import { journey, chapterAt, LIMIT, logSpan, spanKm, readings, tourPath, tourCaption } from './journey.js'
+import {
+  journey,
+  chapterAt,
+  LIMIT,
+  DURATION,
+  TIME_SCALE,
+  logSpan,
+  spanKm,
+  readings,
+  tourPath,
+  tourCaption,
+} from './journey.js'
 import { Transport } from './transport.js'
 import { Field, billboard } from './field.js'
 import { camera, dist } from './camera.js'
@@ -158,7 +169,7 @@ function paintMode() {
   invalidate()
 }
 function setView(next, index) {
-  if (flight.playing) endTour()
+  if (flight.playing || flight.checkpoint) endTour()
   if (next === 'close') {
     lastMap = flight.z
     closeOrbit = [0, 0]
@@ -172,8 +183,29 @@ function setView(next, index) {
   paintMode()
   updateURL()
 }
+let restoreView = null
+let lowerLabelLimit
+function measureLookHint() {
+  lowerLabelLimit = undefined
+  if (!flight.checkpoint) return
+  const top = byId('look-hint').getBoundingClientRect().top
+  // Short landscape screens put the hint in the header, above the scene.
+  lowerLabelLimit = top < h / 2 ? h * 0.654 : top - 12
+}
+function pauseControl() {
+  const looking = !!flight.checkpoint
+  const word = flight.checkpoint?.film ? 'Resume film' : looking ? 'Resume' : 'Pause'
+  setText('play-label', word)
+  pause.title = flight.checkpoint?.film ? word : word + ' journey'
+  pause.querySelector('use').setAttribute('href', looking ? '#play' : '#pause')
+  byId('look-hint').hidden = !looking
+  app.classList.toggle('paused', looking)
+  measureLookHint()
+}
 function endTour(focus = false, record = true) {
-  flight.stop()
+  restoreView = null
+  flight.exit()
+  pauseControl()
   app.classList.remove('touring')
   byId('cinematic').hidden = true
   forceUI = true
@@ -182,26 +214,88 @@ function endTour(focus = false, record = true) {
   invalidate()
 }
 function currentCamera() {
-  return camera({ w, h, z: flight.z, time: seconds, orbit, cinema: flight.cinema, range: route.range })
+  const m = camera({ w, h, z: flight.z, time: seconds, orbit, cinema: flight.cinema, range: route.range })
+  m.lowerLabelLimit = lowerLabelLimit
+  return m
 }
-function takeJourney() {
-  if (flight.playing) return endTour(true)
+function pauseJourney(focus = false, fromFilm = false) {
+  if (!flight.playing) return
+  flight.pause()
+  flight.checkpoint.orbit = orbit.slice()
+  flight.checkpoint.film = fromFilm
+  pauseControl()
+  setText('announcement', 'Paused. Drag or use the arrow keys to look around. Press Space to resume.')
+  if (focus) pause.focus({ preventScroll: true })
+  updateURL(false)
+  forceUI = true
+  invalidate()
+}
+function beginTour(time) {
+  restoreView = null
   if (view !== 'map') setView('map')
-  if (flight.z < 0) flight.place(0)
+  if (flight.z < 0 && time == null) flight.place(0)
   togglePanel(false)
-  flight.play()
+  flight.play(time)
+  pauseControl()
   previous = null
   app.classList.add('touring')
   byId('cinematic').hidden = false
-  // Replay resets the scale immediately. Keep the slider, spoken description,
-  // caption and share URL in step before the next animation frame.
   syncUI(currentCamera(), true)
   updateURL(false)
   pause.focus({ preventScroll: true })
   invalidate()
 }
+// An excursion has its own zoom and orientation. Keep the tour clock and
+// its caption still, then ease back to the saved pose along the shortest arc.
+function advanceReturn(dt, finish = false) {
+  const tr = restoreView
+  const saved = flight.checkpoint
+  tr.elapsed += dt
+  const u = finish ? 1 : smooth(0, tr.duration, tr.elapsed)
+  flight.place(tr.z + (saved.z - tr.z) * u)
+  orbit = [tr.orbit[0] + tr.yaw * u, tr.orbit[1] + (saved.orbit[1] - tr.orbit[1]) * u]
+  if (u >= 1) {
+    orbit = saved.orbit
+    beginTour(saved.t)
+  }
+  dirty = true
+}
+function resumeJourney() {
+  if (restoreView) return advanceReturn(0, true)
+  const saved = flight.checkpoint
+  if (saved.film) {
+    endTour(true)
+    film.showModal()
+    syncSound()
+    startMovie(saved.t)
+    return
+  }
+  flight.stop()
+  const turn = saved.orbit[0] - orbit[0]
+  const yaw = Math.atan2(Math.sin(turn), Math.cos(turn))
+  const d = Math.abs(saved.z - flight.z) + Math.hypot(yaw, saved.orbit[1] - orbit[1]) * 0.4
+  if (reduced.matches || d < 0.00001) {
+    orbit = saved.orbit
+    return beginTour(saved.t)
+  }
+  restoreView = {
+    z: flight.z,
+    orbit,
+    yaw,
+    elapsed: 0,
+    duration: Math.min(4.6, 0.38 + 0.51 * d ** 0.8),
+  }
+  previous = null
+  invalidate()
+}
+function takeJourney() {
+  if (flight.playing) return pauseJourney(true)
+  if (flight.checkpoint) return resumeJourney()
+  beginTour()
+}
 function go(z, instant = false, seconds) {
-  if (flight.playing) endTour()
+  if (flight.playing) pauseJourney()
+  restoreView = null
   const near = view === 'close' && z >= 0 ? nearestPortrait(z).z : z
   flight.travel(near, reduced.matches || instant, seconds)
   if (!flight.move && !gesture && !scrub) updateURL()
@@ -212,17 +306,20 @@ function step(direction) {
   go(direction > 0 ? (next[0]?.z ?? LIMIT) : (next.at(-1)?.z ?? flight.minimum))
 }
 function zoomBy(delta) {
-  if (flight.playing) endTour()
+  if (flight.playing) pauseJourney()
+  restoreView = null
   if (view === 'close') setView('map')
   flight.wheel(delta, reduced.matches)
   if (!flight.move) updateURL()
   invalidate()
 }
 play.onclick = takeJourney
-pause.onclick = () => endTour(true)
+pause.onclick = takeJourney
+byId('leave-tour').onclick = () => endTour(true)
 pin.onclick = () => go(route.anchors[3].z)
 byId('mode').onclick = () => setView(view === 'map' ? 'close' : 'map')
 byId('home').onclick = () => {
+  if (flight.playing || flight.checkpoint) endTour()
   if (view !== 'map') setView('map')
   orbit = [0, 0]
   go(0)
@@ -261,7 +358,7 @@ document.addEventListener('pointerdown', (e) => {
   if (!panel.hidden && !byId('meter').contains(e.target)) togglePanel(false)
 })
 window.addEventListener('hashchange', () => {
-  if (flight.playing) endTour(false, false)
+  if (flight.playing || flight.checkpoint) endTour(false, false)
   useURL()
   paintMode()
   openJourneyLink()
@@ -359,11 +456,12 @@ function syncUI(m, force = forceUI) {
           : item.copy
       )
     }
-    story.style.opacity = playing ? 0 : isMoving ? Math.max(0.42, opacity) : 1
-    if (playing) {
+    story.style.opacity = playing || flight.checkpoint ? 0 : isMoving ? Math.max(0.42, opacity) : 1
+    if (playing || flight.checkpoint) {
       const cue = tourCaption(route, flight.path, flight.t, m.ref, chapter)
-      setText('caption', cue.text)
-      byId('caption').style.opacity = cue.opacity
+      const away = flight.checkpoint && Math.abs(z - flight.checkpoint.z) > 0.00001
+      setText('caption', away ? item.name + '  ·  1 px ≈ ' + formatSpan(1 / m.scale) : cue.text)
+      byId('caption').style.opacity = playing ? cue.opacity : 1
     }
     const stats = readings(z, m.ref, w)
     const keys = ['pixel', 'extent', 'light-crossing', 'one-pixel', 'earth-count', 'zoom-factor']
@@ -382,7 +480,7 @@ function syncUI(m, force = forceUI) {
       view === 'scale' ? 'A measured ruler spanning ' + formatSpan(m.span) : 'Close-up of ' + next.name
     )
   }
-  if (playing) setText('elapsed', formatClock(flight.t))
+  if (playing || flight.checkpoint) setText('elapsed', formatClock(flight.t))
   const action =
     goal >= LIMIT - 1e-5 ? 'Replay journey' : z <= 0.00001 ? 'Take the journey' : 'Resume journey'
   if (play.querySelector('span').textContent !== action) play.querySelector('span').textContent = action
@@ -408,6 +506,7 @@ function invalidate() {
 function resize() {
   w = Math.max(1, root.clientWidth)
   h = Math.max(1, root.clientHeight)
+  measureLookHint()
   dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt((mode === 'live' ? 4200000 : 1480000) / (w * h)))
   renderRatio = Math.min(dpr, Math.sqrt((mode === 'software' ? 1280000 : 3900000) / (w * h)))
   marks.width = Math.round(w * dpr)
@@ -568,7 +667,7 @@ function tick(now) {
     route = journey()
     stops = route.stops
     flight.path = tourPath(route)
-    if (atProbe) flight.place(route.anchors[3].z)
+    if (atProbe && !flight.checkpoint) flight.place(route.anchors[3].z)
     sizeRail()
     dirty = true
     lastRefresh = now
@@ -578,15 +677,23 @@ function tick(now) {
     flight.place(flight.z + hold.dir * dt * 0.47)
     dirty = true
   }
-  if (flight.tick(dt, reduced.matches)) {
+  if (restoreView) advanceReturn(dt)
+  else if (flight.tick(dt, reduced.matches)) {
     if (wasPlaying) endTour(true)
     else if (!scrub && !gesture) updateURL()
     dirty = true
   }
   if (flight.playing && now - lastURL > 950) updateURL(false)
-  const moving = flight.move || flight.playing || flight.cinema !== 0 || hold?.started
-  if (!reduced.matches) seconds += Math.min(dt, 0.08)
-  const animate = !reduced.matches && (mode === 'live' || view === 'map' || view === 'scale')
+  const moving =
+    flight.move ||
+    flight.playing ||
+    restoreView ||
+    (!flight.checkpoint && flight.cinema !== 0) ||
+    hold?.started
+  if (!reduced.matches && !flight.checkpoint)
+    seconds += Math.min(dt, 0.08) / (flight.playing ? TIME_SCALE : 1)
+  const animate =
+    !flight.checkpoint && !reduced.matches && (mode === 'live' || view === 'map' || view === 'scale')
   if (dirty || moving || (animate && now - lastPaint >= 1000 / (mode === 'live' ? 36 : 24))) {
     const m = currentCamera()
     if (dirty || moving || forceUI) syncUI(m)
@@ -595,8 +702,11 @@ function tick(now) {
     lastPaint = now
     dirty = false
   }
-  if (moving || animate) raf = requestAnimationFrame(tick)
-  else previous = null
+  // Returning to the tour can invalidate the view from inside this tick.
+  // Let that request drive the next frame so resumes never fork the loop.
+  if (moving || animate) {
+    if (raf == null) raf = requestAnimationFrame(tick)
+  } else previous = null
 }
 function fallback(reason) {
   mode = 'fallback'
@@ -681,6 +791,7 @@ function holdZoom(el, dir) {
   }
   el.onpointerdown = (e) => {
     if (hold || e.button !== 0) return
+    restoreView = null
     el.setPointerCapture(e.pointerId)
     hold = {
       id: e.pointerId,
@@ -734,7 +845,8 @@ slider.onpointerdown = (e) => {
   e.preventDefault()
   hideHint()
   slider.focus({ preventScroll: true })
-  if (flight.playing) endTour()
+  if (flight.playing) pauseJourney()
+  restoreView = null
   flight.stop()
   const { left, width } = slider.getBoundingClientRect()
   scrub = { id: e.pointerId, x: e.clientX, left, width, dragged: false }
@@ -774,10 +886,20 @@ function hit(x, y) {
       (x >= l - 7 && x <= r + 7 && y >= t - 8 && y <= b + 8) || dist(p, [x, y]) < 11
   )
 }
+// The scene handles taps and drags via pointer events. Suppress the native
+// fling recognizer here so the next tap can reach Resume or Exit immediately.
+root.addEventListener(
+  'touchstart',
+  (event) => {
+    if (flight.checkpoint && event.cancelable) event.preventDefault()
+  },
+  { passive: false }
+)
 root.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || scrub) return
   const pauseOnly = flight.playing || flight.move?.kind === 'glide'
-  if (flight.playing) endTour()
+  if (flight.playing) pauseJourney()
+  restoreView = null
   flight.stop()
   pointers.set(e.pointerId, [e.clientX, e.clientY])
   root.setPointerCapture(e.pointerId)
@@ -800,7 +922,8 @@ root.addEventListener('pointerdown', (e) => {
 root.addEventListener('pointermove', (e) => {
   const g = gesture
   if (!g || !pointers.has(e.pointerId)) {
-    if (e.pointerType === 'mouse') root.classList.toggle('target', !!hit(e.clientX, e.clientY))
+    if (e.pointerType === 'mouse')
+      root.classList.toggle('target', !flight.checkpoint && !!hit(e.clientX, e.clientY))
     return
   }
   pointers.set(e.pointerId, [e.clientX, e.clientY])
@@ -810,7 +933,8 @@ root.addEventListener('pointermove', (e) => {
     const dx = e.clientX - g.x,
       dy = e.clientY - g.y
     if (!g.action && Math.hypot(dx, dy) > 5) {
-      g.action = view === 'scale' || Math.abs(dy) > Math.abs(dx) * 1.08 ? 'zoom' : 'rotate'
+      g.action =
+        !flight.checkpoint && (view === 'scale' || Math.abs(dy) > Math.abs(dx) * 1.08) ? 'zoom' : 'rotate'
       if (g.action === 'zoom' && view === 'close') {
         setView('map')
         g.z = flight.z
@@ -857,7 +981,7 @@ function release(e) {
     else orbit = stablePose(orbit)
   }
   if (!g.action && !g.pauseOnly && e.type === 'pointerup') {
-    const target = hit(e.clientX, e.clientY)
+    const target = !flight.checkpoint && hit(e.clientX, e.clientY)
     if (target) setView('close', target.index)
     else if (
       lastTap &&
@@ -887,6 +1011,16 @@ window.addEventListener('keydown', (e) => {
     (e.target.id === 'share-url' && e.key !== 'Escape')
   )
     return
+  if (flight.checkpoint && e.key.startsWith('Arrow')) {
+    e.preventDefault()
+    restoreView = null
+    const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft')
+    const dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp')
+    orbit = stablePose([orbit[0] - dx * 0.13, clamp(orbit[1] + dy * 0.09, -1.19, 1.19)])
+    updateURL(false)
+    invalidate()
+    return
+  }
   switch (e.key) {
     case 'ArrowRight':
     case 'ArrowDown':
@@ -913,7 +1047,7 @@ window.addEventListener('keydown', (e) => {
       takeJourney()
       break
     case 'Escape':
-      if (flight.playing) endTour(true)
+      if (flight.playing || flight.checkpoint) endTour(true)
       else if (!panel.hidden) {
         togglePanel(false)
         meter.focus()
@@ -972,51 +1106,114 @@ movie.addEventListener('playing', () => {
   byId('film-status').hidden = true
 })
 const filmAsset = (name) => String(new URL('../assets/' + name, import.meta.url))
-const zoomFilm = byId('zoom-film'),
-  flybysFilm = byId('flybys-film')
-function startMovie() {
+const films = {
+  journey: {
+    name: 'journey.mp4',
+    poster: 'journey.jpg',
+    captions: 'journey.vtt',
+    download: 'Voyager-Journey.mp4',
+    label: 'A two-minute journey from Earth to the observable universe',
+  },
+  zoom: {
+    name: 'voyager.mp4',
+    poster: 'cover.jpg',
+    captions: 'captions.vtt',
+    download: 'Voyager-1.mp4',
+    label: 'From Earth to the observable universe',
+  },
+  flybys: {
+    name: 'flybys.mp4',
+    poster: 'flybys.jpg',
+    captions: 'flybys.vtt',
+    download: 'Voyager-Flybys.mp4',
+    label: 'Voyager 1 flybys',
+  },
+}
+// A full-width 16:9 picture can make the on-screen words smaller than 8 px
+// on a phone. Use the same timed text at reading size beneath the picture.
+const smallPicture = matchMedia('(max-width: 700px) and (max-aspect-ratio: 5/6) and (min-height: 460px)')
+function updateFilmCue() {
+  const slot = byId('film-cue')
+  slot.hidden = !smallPicture.matches || film.dataset.film !== 'journey'
+  if (slot.hidden) return
+  const track = movie.querySelector('track').track
+  const cue = track.activeCues?.[0] ?? (movie.ended ? track.cues?.[track.cues.length - 1] : null)
+  const [metric, line] = cue?.text.split('\n') || []
+  setText('film-metric', metric?.replace(/^\[[^\]]+\]\s*/, '') || '')
+  setText('film-line', line || '')
+}
+function prepareFilmCue() {
+  if (!film.open) return
+  const track = movie.querySelector('track').track
+  track.oncuechange = updateFilmCue
+  if (film.dataset.film === 'journey' && smallPicture.matches && track.mode === 'disabled')
+    track.mode = 'hidden'
+  updateFilmCue()
+}
+smallPicture.addEventListener('change', prepareFilmCue)
+movie.addEventListener('seeked', updateFilmCue)
+movie.addEventListener('ended', updateFilmCue)
+function startMovie(at = 0) {
+  // A poster downloads even when a video with preload="none" is hidden.
+  if (!movie.poster) movie.poster = filmAsset(films[film.dataset.film].poster)
   if (movie.error) movie.load()
-  movie.currentTime = 0
+  movie.currentTime = at
+  prepareFilmCue()
   movie.play().catch((e) => {
     // The native controls remain available if the browser requires a second tap.
     if (e.name !== 'AbortError' && e.name !== 'NotAllowedError') filmError()
   })
 }
-function chooseFilm(flybys) {
-  const pressed = flybysFilm.getAttribute('aria-pressed') === 'true'
-  if (pressed === flybys) return
-  flybysFilm.setAttribute('aria-pressed', String(flybys))
-  zoomFilm.setAttribute('aria-pressed', String(!flybys))
-  byId('film-status').hidden = true
+function chooseFilm(key) {
+  if (film.dataset.film === key) return
+  const selected = films[key]
   movie.pause()
-  const name = flybys ? 'flybys.mp4' : 'voyager.mp4'
-  const source = filmAsset(name)
+  film.dataset.film = key
+  for (const id of Object.keys(films)) byId(id + '-film').setAttribute('aria-pressed', String(id === key))
+  byId('film-status').hidden = true
+  byId('look-film').hidden = key !== 'journey'
+  setText('film-format', key === 'journey' ? 'Widescreen · 2 min' : 'Portrait · 36 sec')
+  const source = filmAsset(selected.name)
   movie.querySelector('source').src = source
-  movie.poster = filmAsset(flybys ? 'flybys.jpg' : 'cover.jpg')
+  movie.poster = filmAsset(selected.poster)
   const prev = movie.querySelector('track')
   const mode = prev.track.mode
   const track = prev.cloneNode()
-  track.src = filmAsset(flybys ? 'flybys.vtt' : 'captions.vtt')
+  track.src = filmAsset(selected.captions)
   prev.replaceWith(track)
   track.track.mode = mode
-  movie.setAttribute('aria-label', flybys ? 'Voyager 1 flybys' : 'From Earth to the observable universe')
+  movie.setAttribute('aria-label', selected.label)
   film.querySelectorAll('a[download]').forEach((a) => {
     a.href = source
-    a.download = flybys ? 'Voyager-Flybys.mp4' : 'Voyager-1.mp4'
+    a.download = selected.download
   })
   movie.load()
-  startMovie()
 }
-zoomFilm.onclick = () => chooseFilm(false)
-flybysFilm.onclick = () => chooseFilm(true)
+for (const key of Object.keys(films))
+  byId(key + '-film').onclick = () => {
+    if (film.dataset.film === key) return
+    chooseFilm(key)
+    startMovie()
+  }
 byId('watch').onclick = () => {
-  if (flight.playing) endTour()
+  if (flight.playing || flight.checkpoint) endTour()
+  chooseFilm('journey')
   film.showModal()
   syncSound()
   startMovie()
 }
+byId('look-film').onclick = () => {
+  const time = clamp(movie.currentTime || 0, 0, DURATION - 1 / 30)
+  movie.pause()
+  film.close()
+  orbit = [0, 0]
+  seconds = time / TIME_SCALE
+  flight.cinema = 1
+  beginTour(time)
+  pauseJourney(true, true)
+}
 byId('about').onclick = () => {
-  if (flight.playing) endTour()
+  if (flight.playing) pauseJourney()
   const s = item
   byId('entry').textContent = s.name
   byId('entry-text').textContent = s.note

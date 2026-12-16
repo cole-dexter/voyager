@@ -80,7 +80,9 @@ class Names {
     const left = film ? w * 0.055 : mix(narrow ? 13 : w * 0.43, 20, cinema)
     const right = film ? w * 0.91 : w - (narrow ? 12 : 30)
     const top = film ? h * 0.266 : Math.min(h * 0.18, narrow ? 68 : 92)
-    const bottom = film ? h * 0.758 : h * mix(narrow ? 0.5 : 0.784, narrow ? 0.677 : 0.695, cinema)
+    const bottom = film
+      ? h * 0.758
+      : Math.min(m.lowerLabelLimit ?? h, h * mix(narrow ? 0.5 : 0.784, narrow ? 0.677 : 0.695, cinema))
     const reserved = film
       ? []
       : [

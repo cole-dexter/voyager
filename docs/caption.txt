@@ -2,7 +2,7 @@ Imagine shrinking the Milky Way to the size of Earth. After 49 years in space, V
 
 Watch the gold dot. At 17 seconds, the whole trip fits inside one pixel.
 
-Take the controls at https://cole-dexter.github.io/voyager/
+Take the controls at https://voyager.co-dex.io/
 
 #Voyager1 #Space #Astronomy
 
